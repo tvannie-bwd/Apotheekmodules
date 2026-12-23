@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
+  <script src="/tweestap.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Bandagisterie</title>
@@ -88,6 +89,15 @@
 
     .dagboek-acties { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 
+    .b93-badge { font-size: 0.72rem; font-weight: 600; padding: 2px 8px; border-radius: 12px; display: inline-block; }
+    .b93-badge.ok { background: #e0f5e6; color: #2f855a; }
+    .b93-badge.bijna { background: #fdf0d5; color: #b7791f; }
+    .b93-badge.verlopen, .b93-badge.geen { background: #fde2e2; color: #c53030; }
+    .b93-badge.nog { background: #e0ecfb; color: #2b6cb0; }
+    .b93-rij { border: 1px solid #e2e2e2; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; }
+    .b93-rij .b93-kop { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+    .b93-rij .b93-velden { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 8px 0; }
+    .b93-lijn { font-size: 0.85rem; margin-bottom: 8px; }
     #tarieven-sectie { display: none; }
     table.tarieventabel { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
     table.tarieventabel th { text-align: left; font-size: 0.72rem; color: #888; padding: 4px; text-transform: uppercase; }
@@ -144,6 +154,7 @@
       <p style="font-size:0.9rem; color:#666; margin-bottom:4px;">Code</p>
       <div id="pin-dots" style="display:flex; justify-content:center; gap:12px; margin-bottom:16px;"></div>
       <div id="pin-keypad" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px;"></div>
+      <button type="button" id="pin-inloggen" style="width:100%; margin-bottom:8px; padding:10px; font-size:1rem; background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:4px; cursor:pointer;">Inloggen</button>
       <p id="login-fout" style="color:#c53030; font-size:0.85rem; min-height:1.2em; margin-bottom:0;"></p>
     </div>
   </div>
@@ -233,9 +244,39 @@
   <div id="geschiedenis-list"></div>
   <p class="empty" id="geschiedenis-empty" style="display:none;">Nog geen afgesloten dagboeken.</p>
 
+  <h2 style="cursor:pointer;" id="b93-toggle">Bijlagen 93 (voorschriften) ▾</h2>
+  <div id="b93-sectie">
+    <p class="uitleg">Bewaar hier de scan van het medisch voorschrift (Bijlage 93) per patiënt, met de geldigheid. Bij elk dagboek van die patiënt zie je dan of het voorschrift nog geldt.</p>
+    <div class="formulier">
+      <div class="rij">
+        <div><label for="b93-patient">Patiënt</label><input id="b93-patient" type="text" placeholder="Naam patiënt" /></div>
+        <div><label for="b93-insz">INSZ (optioneel)</label><input id="b93-insz" type="text" /></div>
+        <div></div>
+      </div>
+      <div class="rij3">
+        <div><label for="b93-vanaf">Geldig vanaf</label><input id="b93-vanaf" type="date" /></div>
+        <div><label for="b93-duur">Duur (maanden)</label><input id="b93-duur" type="number" min="1" max="60" value="12" /></div>
+        <div><label for="b93-tot">Geldig t.e.m.</label><input id="b93-tot" type="text" readonly /></div>
+      </div>
+      <div><label for="b93-bestand">Bestand (PDF, JPG of PNG, max. 5 MB)</label><input id="b93-bestand" type="file" accept="application/pdf,image/jpeg,image/png" /></div>
+      <div><label for="b93-opmerking">Opmerking (optioneel)</label><input id="b93-opmerking" type="text" /></div>
+      <button class="primary" id="b93-add-btn" type="button">Bijlage 93 opslaan</button>
+      <div class="budget-hint" id="b93-hint"></div>
+    </div>
+    <div id="b93-lijst"></div>
+    <p class="empty" id="b93-empty" style="display:none;">Nog geen bijlagen 93 opgeslagen.</p>
+  </div>
+
   <h2 style="cursor:pointer;" id="tarieven-toggle">Tarieventabel (RIZIV) bekijken/aanpassen ▸</h2>
   <div id="tarieven-sectie">
-    <p class="uitleg">Standaardbedragen o.b.v. de "virtuele portefeuille" (RIZIV). Pas aan indien de officiële bedragen wijzigen — dit geldt dan voor nieuwe dagboeken.</p>
+    <p class="uitleg">Standaardbedragen o.b.v. de "virtuele portefeuille" (RIZIV). Pas aan indien de officiële bedragen wijzigen — dit geldt dan voor nieuwe dagboeken. Een dagboek met een periode vóór 1 januari 2026 gebruikt automatisch de bedragen van 2025.</p>
+    <div style="max-width:320px; margin-bottom:8px;">
+      <label for="tarieven-jaar">Tabel</label>
+      <select id="tarieven-jaar">
+        <option value="huidig">Vanaf 1 januari 2026</option>
+        <option value="2025">2025 (1 januari t.e.m. 31 december 2025)</option>
+      </select>
+    </div>
     <table class="tarieventabel">
       <thead>
         <tr><th>Stomatype</th><th>Categorie</th><th>Fase</th><th>RIZIV-code</th><th>Bedrag (€)</th></tr>
@@ -304,8 +345,186 @@
       return { van: iso(van), tot: iso(tot) };
     }
 
+    // ---------------- Bijlagen 93 (voorschriften) ----------------
+    let bijlagen93 = [];
+    const B93_MAX = 5 * 1024 * 1024;
+
+    function vandaagIso() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+    }
+    // laatste geldige dag = start + n maanden - 1 dag (17/09/2025 + 12 maanden = t.e.m. 16/09/2026)
+    function laatsteDag(iso, maanden) {
+      const [j, m, d] = iso.split("-").map(Number);
+      const dt = new Date(Date.UTC(j, m - 1 + maanden, d));
+      if (dt.getUTCDate() !== d) dt.setUTCDate(0);
+      dt.setUTCDate(dt.getUTCDate() - 1);
+      return dt.toISOString().slice(0, 10);
+    }
+    function dagenTussen(vanIso, totIso) {
+      return Math.round((Date.parse(totIso) - Date.parse(vanIso)) / 86400000);
+    }
+    function normNaam(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
+    function normInsz(s) { return String(s || "").replace(/\D/g, ""); }
+
+    // Status van een voorschrift ten opzichte van een bepaalde dag (standaard vandaag)
+    function b93Status(b, refIso = vandaagIso()) {
+      if (refIso > b.geldigTot) return { klasse: "verlopen", tekst: `Verlopen op ${formatDatum(b.geldigTot)}` };
+      if (refIso < b.geldigVanaf) return { klasse: "nog", tekst: `Nog niet geldig (vanaf ${formatDatum(b.geldigVanaf)})` };
+      const dagen = dagenTussen(refIso, b.geldigTot);
+      if (dagen <= 60) return { klasse: "bijna", tekst: `Nog ${dagen} dag${dagen === 1 ? "" : "en"} geldig (t.e.m. ${formatDatum(b.geldigTot)})` };
+      return { klasse: "ok", tekst: `Geldig t.e.m. ${formatDatum(b.geldigTot)}` };
+    }
+
+    // Welk voorschrift hoort bij dit dagboek? Op INSZ als beide die hebben, anders op naam.
+    function zoekBijlage93(d) {
+      const ins = normInsz(d.insz), naam = normNaam(d.patient);
+      const kand = bijlagen93.filter((b) => {
+        const bi = normInsz(b.insz);
+        return ins && bi ? ins === bi : normNaam(b.patient) === naam;
+      });
+      if (!kand.length) return null;
+      const ref = d.periodeTot || vandaagIso();
+      return kand.find((b) => b.geldigVanaf <= ref && ref <= b.geldigTot)
+        || kand.slice().sort((a, b) => b.geldigVanaf.localeCompare(a.geldigVanaf))[0];
+    }
+
+    async function bekijkBijlage93(b) {
+      const w = window.open("", "_blank");
+      try {
+        const res = await apiFetch(`${API}?resource=bijlage93&id=${b.id}&bestand=1`);
+        if (!res.ok) throw new Error("Geen bestand beschikbaar.");
+        const blob = await res.blob();
+        if (w) w.location = URL.createObjectURL(blob);
+      } catch (err) {
+        if (w) w.close();
+        setStatus("Fout bij openen: " + err.message);
+      }
+    }
+
+    async function uploadBijlage93Bestand(id, bestand) {
+      const type = bestand.type || (/\.pdf$/i.test(bestand.name) ? "application/pdf" : /\.png$/i.test(bestand.name) ? "image/png" : /\.jpe?g$/i.test(bestand.name) ? "image/jpeg" : "");
+      if (!type) throw new Error("Enkel PDF-, JPG- of PNG-bestanden zijn toegelaten.");
+      if (bestand.size > B93_MAX) throw new Error("Bestand is te groot (max. 5 MB). Scan met een lagere resolutie.");
+      const res = await apiFetch(`${API}?resource=bijlage93&id=${id}&bestand=1`, { method: "PUT", headers: { "Content-Type": type }, body: bestand });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Uploaden mislukt.");
+      return res.json();
+    }
+
+    async function laadBijlagen93() {
+      try {
+        const res = await apiFetch(`${API}?resource=bijlage93&_=${Date.now()}`);
+        if (!res.ok) throw new Error(await res.text());
+        bijlagen93 = (await res.json()).bijlagen || [];
+        renderBijlagen93();
+        renderAlles();
+      } catch (err) {
+        setStatus("Fout bij laden van bijlagen 93: " + err.message);
+      }
+    }
+
+    function renderBijlagen93() {
+      const lijst = document.getElementById("b93-lijst");
+      lijst.innerHTML = "";
+      document.getElementById("b93-empty").style.display = bijlagen93.length ? "none" : "block";
+      const opletten = bijlagen93.some((b) => ["verlopen", "bijna"].includes(b93Status(b).klasse));
+      const open = document.getElementById("b93-sectie").style.display !== "none";
+      document.getElementById("b93-toggle").textContent = `Bijlagen 93 (voorschriften)${bijlagen93.length ? " – " + bijlagen93.length : ""}${opletten ? " ⚠" : ""} ${open ? "▾" : "▸"}`;
+      for (const b of bijlagen93) {
+        const st = b93Status(b);
+        const rij = document.createElement("div");
+        rij.className = "b93-rij";
+        rij.innerHTML = `
+          <div class="b93-kop"><strong class="b93-naam"></strong><span class="b93-badge ${st.klasse}"></span></div>
+          <div class="b93-velden">
+            <div><label>Geldig vanaf</label><input type="date" class="b93-e-vanaf" /></div>
+            <div><label>Duur (maanden)</label><input type="number" min="1" max="60" class="b93-e-duur" /></div>
+            <div><label>Geldig t.e.m.</label><input type="text" readonly class="b93-e-tot" /></div>
+          </div>
+          <div class="b93-opm klein" style="font-size:0.82rem;color:#777;"></div>
+          <div class="dagboek-acties">
+            <span class="b93-bestandinfo" style="font-size:0.85rem;"></span>
+            <button class="klein b93-bekijk" type="button">📄 Bekijken</button>
+            <label class="klein" style="display:inline-block;border:1px solid #ccc;border-radius:4px;padding:5px 10px;background:#f5f5f5;cursor:pointer;margin:0;font-size:0.82rem;color:#000;">
+              <span class="b93-vervang-tekst">Bestand uploaden</span><input type="file" class="b93-vervang" accept="application/pdf,image/jpeg,image/png" style="display:none;" />
+            </label>
+            <button class="klein danger b93-verwijder" type="button">Verwijderen</button>
+          </div>`;
+        rij.querySelector(".b93-naam").textContent = b.patient + (b.insz ? ` (INSZ ${b.insz})` : "");
+        rij.querySelector(".b93-badge").textContent = st.tekst;
+        rij.querySelector(".b93-e-vanaf").value = b.geldigVanaf;
+        rij.querySelector(".b93-e-duur").value = b.duurMaanden;
+        rij.querySelector(".b93-e-tot").value = formatDatum(b.geldigTot);
+        rij.querySelector(".b93-opm").textContent = b.opmerking || "";
+        const heeftBestand = !!b.bestandType;
+        rij.querySelector(".b93-bestandinfo").textContent = heeftBestand ? `Bestand: ${b.bestandType === "application/pdf" ? "PDF" : "afbeelding"} (${Math.round((b.bestandGrootte || 0) / 1024)} kB)` : "Nog geen bestand";
+        rij.querySelector(".b93-bekijk").style.display = heeftBestand ? "" : "none";
+        rij.querySelector(".b93-vervang-tekst").textContent = heeftBestand ? "Bestand vervangen" : "Bestand uploaden";
+        rij.querySelector(".b93-bekijk").addEventListener("click", () => bekijkBijlage93(b));
+        rij.querySelector(".b93-vervang").addEventListener("change", async (e) => {
+          const f = e.target.files[0]; if (!f) return;
+          try { setStatus("Bestand wordt geüpload..."); await uploadBijlage93Bestand(b.id, f); setStatus("Bestand opgeslagen."); await laadBijlagen93(); }
+          catch (err) { setStatus("Fout: " + err.message); }
+        });
+        const bewaarGeldigheid = async () => {
+          const vanaf = rij.querySelector(".b93-e-vanaf").value, duur = Number(rij.querySelector(".b93-e-duur").value);
+          if (!vanaf || !(duur >= 1)) return;
+          try {
+            const res = await apiFetch(`${API}?resource=bijlage93&id=${b.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ geldigVanaf: vanaf, duurMaanden: duur }) });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Bewaren mislukt.");
+            await laadBijlagen93();
+          } catch (err) { setStatus("Fout: " + err.message); }
+        };
+        rij.querySelector(".b93-e-vanaf").addEventListener("change", bewaarGeldigheid);
+        rij.querySelector(".b93-e-duur").addEventListener("change", bewaarGeldigheid);
+        koppelVerwijderKnop(rij.querySelector(".b93-verwijder"), async () => {
+          try {
+            const res = await apiFetch(`${API}?resource=bijlage93&id=${b.id}`, { method: "DELETE" });
+            if (!res.ok) throw new Error(await res.text());
+            await laadBijlagen93();
+          } catch (err) { setStatus("Fout bij verwijderen: " + err.message); }
+        });
+        lijst.appendChild(rij);
+      }
+    }
+
+    function werkB93EindBij() {
+      const vanaf = document.getElementById("b93-vanaf").value, duur = Number(document.getElementById("b93-duur").value);
+      document.getElementById("b93-tot").value = vanaf && duur >= 1 ? formatDatum(laatsteDag(vanaf, duur)) : "";
+    }
+    document.getElementById("b93-vanaf").addEventListener("input", werkB93EindBij);
+    document.getElementById("b93-duur").addEventListener("input", werkB93EindBij);
+    document.getElementById("b93-toggle").addEventListener("click", () => {
+      const sectie = document.getElementById("b93-sectie");
+      sectie.style.display = sectie.style.display === "none" ? "" : "none";
+      renderBijlagen93();
+    });
+    document.getElementById("b93-add-btn").addEventListener("click", async () => {
+      const hint = document.getElementById("b93-hint");
+      hint.className = "budget-hint warn"; hint.textContent = "";
+      const patient = document.getElementById("b93-patient").value.trim();
+      const vanaf = document.getElementById("b93-vanaf").value;
+      const duur = Number(document.getElementById("b93-duur").value);
+      const bestand = document.getElementById("b93-bestand").files[0];
+      if (!patient) { hint.textContent = "Vul de naam van de patiënt in."; return; }
+      if (!vanaf) { hint.textContent = "Vul de begindatum in."; return; }
+      if (!(duur >= 1 && duur <= 60)) { hint.textContent = "Geef de duur in maanden (1 tot 60)."; return; }
+      if (bestand && bestand.size > B93_MAX) { hint.textContent = "Bestand is te groot (max. 5 MB). Scan met een lagere resolutie."; return; }
+      try {
+        const res = await apiFetch(`${API}?resource=bijlage93`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ patient, insz: document.getElementById("b93-insz").value, geldigVanaf: vanaf, duurMaanden: duur, opmerking: document.getElementById("b93-opmerking").value }) });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Opslaan mislukt.");
+        const nieuw = await res.json();
+        if (bestand) await uploadBijlage93Bestand(nieuw.id, bestand);
+        ["b93-patient", "b93-insz", "b93-opmerking", "b93-bestand"].forEach((id) => { document.getElementById(id).value = ""; });
+        hint.className = "budget-hint"; hint.textContent = "Bijlage 93 opgeslagen.";
+        await laadBijlagen93();
+      } catch (err) { hint.textContent = "Fout: " + err.message; }
+    });
+
     // ---------------- Tarieventabel ----------------
-    let tarieven = [];
+    let tarieven = []; // de tabel die in de editor staat (verwijst naar tarievenAlle.huidig of tarievenAlle[2025])
+    const tarievenAlle = { huidig: [], 2025: [] };
     const STOMA_LABELS = { colostoma: "Colostoma", ileostoma: "Ileostoma", urostoma: "Urostoma" };
     const CATEGORIE_LABELS = { basis: "Basis", convexconcaaf: "Convex/concaaf", uitzonderlijk: "Uitzonderlijke toestand", uitzonderlijk_convex: "Uitzonderlijk + convex/concaaf" };
     const FASE_LABELS = { eerste3maanden: "Eerste 3 maanden", vanaf4demaand: "Vanaf 4de maand" };
@@ -315,7 +534,9 @@
         const res = await apiFetch(`${API}?resource=tarieven&_=${Date.now()}`);
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
-        tarieven = data.tarieven;
+        tarievenAlle.huidig = data.tarieven;
+        tarievenAlle[2025] = data.tarieven2025 || [];
+        tarieven = tarievenAlle[document.getElementById("tarieven-jaar").value === "2025" ? 2025 : "huidig"];
         renderTarievenTabel();
       } catch (err) {
         setStatus("Fout bij laden van tarieven: " + err.message);
@@ -356,7 +577,7 @@
         const res = await apiFetch(`${API}?resource=tarieven`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tarieven }),
+          body: JSON.stringify({ tarieven, jaar: document.getElementById("tarieven-jaar").value === "2025" ? 2025 : undefined }),
         });
         if (!res.ok) throw new Error(await res.text());
         statusEl.textContent = "Tarieven opgeslagen.";
@@ -366,8 +587,15 @@
       }
     });
 
+    document.getElementById("tarieven-jaar").addEventListener("change", (e) => {
+      tarieven = tarievenAlle[e.target.value === "2025" ? 2025 : "huidig"];
+      renderTarievenTabel();
+    });
+
     function vindTarief(stomaType, categorie, fase) {
-      return tarieven.find((t) => t.stomaType === stomaType && t.categorie === categorie && t.fase === fase) || null;
+      const van = document.getElementById("db-periode-van").value;
+      const set = van && van < "2026-01-01" && tarievenAlle[2025].length ? tarievenAlle[2025] : tarievenAlle.huidig;
+      return set.find((t) => t.stomaType === stomaType && t.categorie === categorie && t.fase === fase) || null;
     }
 
     function werkBudgetVoorstelBij() {
@@ -388,7 +616,7 @@
         hint.textContent = "Geen tarief gevonden voor deze combinatie — geef zelf een RIZIV-code en bedrag in.";
       }
     }
-    ["db-stomatype", "db-categorie", "db-fase"].forEach((id) => {
+    ["db-stomatype", "db-categorie", "db-fase", "db-periode-van"].forEach((id) => {
       document.getElementById(id).addEventListener("change", werkBudgetVoorstelBij);
     });
 
@@ -473,6 +701,7 @@
           ${FASE_LABELS[d.fase] || d.fase || ""} · RIZIV ${d.rizivCode || "-"} ·
           <span class="badge ${d.bijlage93}"></span>
         </div>
+        <div class="b93-lijn"></div>
         <table class="afleveringen">
           <thead><tr><th>Datum</th><th>Product</th><th>CNK</th><th>Bedrag (€)</th><th class="kol-verwijder"></th></tr></thead>
           <tbody class="afleveringen-body"></tbody>
@@ -496,6 +725,20 @@
       `;
       detail.querySelector(".badge").textContent =
         d.bijlage93 === "verzonden" ? "Verzonden" : d.bijlage93 === "betaald" ? "Betaald" : "Nog niet";
+      {
+        const lijn = detail.querySelector(".b93-lijn");
+        const b = zoekBijlage93(d);
+        if (!b) {
+          lijn.innerHTML = '<span class="b93-badge geen">Geen voorschrift</span> Geen Bijlage 93 geüpload voor deze patiënt (zie "Bijlagen 93" onderaan).';
+        } else {
+          const st = b93Status(b, d.periodeTot || vandaagIso());
+          const loopt = d.periodeTot && d.periodeTot > b.geldigTot ? ` — dit dagboek loopt tot ${formatDatum(d.periodeTot)}` : "";
+          lijn.innerHTML = '<strong>Voorschrift (Bijlage 93):</strong> <span class="b93-badge"></span> <span class="b93-meer"></span>';
+          const badge = lijn.querySelector(".b93-badge");
+          badge.className = "b93-badge " + st.klasse; badge.textContent = st.tekst;
+          lijn.querySelector(".b93-meer").textContent = `(${formatDatum(b.geldigVanaf)} – ${formatDatum(b.geldigTot)})${loopt}`;
+        }
+      }
       detail.querySelector(".bijlage93-select").value = d.bijlage93 || "nog_niet";
       detail.querySelector(".bijlage93-select").addEventListener("change", (e) => bewaarBijlage93(d.id, e.target.value));
 
@@ -745,7 +988,7 @@
     }
 
     // ---- Login (identiek aan de andere modules, zelfde accounts) ----
-    const PIN_LENGTE = 4;
+    const PIN_LENGTE = 12; // maximum; minstens 4 om in te loggen (bestaande codes), 8 voor een nieuwe code
     let ingevoerdeCode = "";
     let loginModus = "login";
 
@@ -789,7 +1032,7 @@
     function tekenPinDots() {
       const container = document.getElementById("pin-dots");
       container.innerHTML = "";
-      for (let i = 0; i < PIN_LENGTE; i++) {
+      for (let i = 0; i < Math.max(4, ingevoerdeCode.length); i++) {
         const dot = document.createElement("div");
         dot.className = "pin-dot" + (i < ingevoerdeCode.length ? " gevuld" : "");
         container.appendChild(dot);
@@ -809,21 +1052,28 @@
           else if (ingevoerdeCode.length < PIN_LENGTE) ingevoerdeCode += t;
           tekenPinDots();
           document.getElementById("login-fout").textContent = "";
-          if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
         });
         container.appendChild(btn);
       }
     }
     document.addEventListener("keydown", (e) => {
       if (document.getElementById("login-overlay").style.display === "none") return;
+      if (e.key === "Enter") { pinInloggen(); return; }
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       if (e.key >= "0" && e.key <= "9" && ingevoerdeCode.length < PIN_LENGTE) {
         ingevoerdeCode += e.key; tekenPinDots();
-        if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
       } else if (e.key === "Backspace") {
         ingevoerdeCode = ingevoerdeCode.slice(0, -1); tekenPinDots();
       }
     });
+
+    function pinInloggen() {
+      const f = document.getElementById("login-fout");
+      if (loginModus === "register" && !/^\d{8,12}$/.test(ingevoerdeCode)) { f.textContent = "Kies een nieuwe code van 8 tot 12 cijfers."; return; }
+      if (ingevoerdeCode.length < 4) { f.textContent = "Voer je code in."; return; }
+      probeerInloggen();
+    }
+    document.getElementById("pin-inloggen").addEventListener("click", pinInloggen);
 
     async function probeerInloggen() {
       const foutVeld = document.getElementById("login-fout");
@@ -853,6 +1103,7 @@
         toonLoginOverlay(false);
         laadTarieven().then(werkBudgetVoorstelBij);
         laadDagboeken();
+        laadBijlagen93();
       } catch (err) {
         foutVeld.textContent = "Fout bij aanmelden: " + err.message;
         ingevoerdeCode = ""; tekenPinDots();
@@ -868,6 +1119,7 @@
       toonLoginOverlay(false);
       laadTarieven().then(werkBudgetVoorstelBij);
       laadDagboeken();
+      laadBijlagen93();
     } else {
       toonLoginOverlay(true);
     }

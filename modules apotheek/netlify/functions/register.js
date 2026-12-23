@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { maakToken, maakSalt, hashCode, json } from "./_auth.js";
 
 // Eén gedeelde store met apotheek-accounts (naam + gehashte code).
 // Elke apotheek krijgt hierdoor haar eigen login en haar eigen afgescheiden
@@ -28,10 +29,14 @@ export default async (req) => {
     return json({ error: "Ongeldige uitnodigingscode." }, 401);
   }
 
+  if (!/^\d{8,12}$/.test(String(code))) {
+    return json({ error: "Kies een code van 8 tot 12 cijfers." }, 400);
+  }
+
   const apotheekId = slugify(apotheeknaam);
   if (!apotheekId) return json({ error: "Ongeldige apotheeknaam." }, 400);
 
-  const store = getStore(ACCOUNTS_STORE);
+  const store = getStore({ name: ACCOUNTS_STORE, consistency: "strong" });
   const bestaand = await store.get(apotheekId, { type: "json" });
   if (bestaand) {
     return json(
@@ -40,17 +45,15 @@ export default async (req) => {
     );
   }
 
-  const codeHash = await sha256Hex(code);
+  const salt = maakSalt();
   await store.setJSON(apotheekId, {
     naam: apotheeknaam,
-    codeHash,
+    salt,
+    hash: await hashCode(code, salt),
     aangemaakt: new Date().toISOString(),
   });
 
-  const tokenSecret = process.env.TOKEN_SECRET;
-  const token = tokenSecret
-    ? `${apotheekId}.${await hmacHex(apotheekId, tokenSecret)}`
-    : `${apotheekId}.dev`;
+  const token = await maakToken(apotheekId);
 
   return json({ token, apotheekId, apotheeknaam }, 201);
 };
@@ -63,31 +66,6 @@ function slugify(naam) {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-+|-+$)/g, "");
-}
-
-async function sha256Hex(tekst) {
-  const data = new TextEncoder().encode(tekst);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(hashBuffer)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-async function hmacHex(bericht, geheim) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(geheim),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(bericht));
-  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-  });
 }
 
 export const config = {

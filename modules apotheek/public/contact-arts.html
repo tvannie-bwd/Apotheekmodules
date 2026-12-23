@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
+  <script src="/tweestap.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Contact arts</title>
@@ -168,6 +169,7 @@
       <p style="font-size:0.9rem; color:#666; margin-bottom:4px;">Code</p>
       <div id="pin-dots" style="display:flex; justify-content:center; gap:12px; margin-bottom:16px;"></div>
       <div id="pin-keypad" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px;"></div>
+      <button type="button" id="pin-inloggen" style="width:100%; margin-bottom:8px; padding:10px; font-size:1rem; background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:4px; cursor:pointer;">Inloggen</button>
       <p id="login-fout" style="color:#c53030; font-size:0.85rem; min-height:1.2em; margin-bottom:0;"></p>
     </div>
   </div>
@@ -549,7 +551,7 @@
     }
 
     // ---- Login (identiek aan de andere modules, zelfde accounts) ----
-    const PIN_LENGTE = 4;
+    const PIN_LENGTE = 12; // maximum; minstens 4 om in te loggen (bestaande codes), 8 voor een nieuwe code
     let ingevoerdeCode = "";
     let loginModus = "login";
 
@@ -593,7 +595,7 @@
     function tekenPinDots() {
       const container = document.getElementById("pin-dots");
       container.innerHTML = "";
-      for (let i = 0; i < PIN_LENGTE; i++) {
+      for (let i = 0; i < Math.max(4, ingevoerdeCode.length); i++) {
         const dot = document.createElement("div");
         dot.className = "pin-dot" + (i < ingevoerdeCode.length ? " gevuld" : "");
         container.appendChild(dot);
@@ -613,21 +615,28 @@
           else if (ingevoerdeCode.length < PIN_LENGTE) ingevoerdeCode += t;
           tekenPinDots();
           document.getElementById("login-fout").textContent = "";
-          if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
         });
         container.appendChild(btn);
       }
     }
     document.addEventListener("keydown", (e) => {
       if (document.getElementById("login-overlay").style.display === "none") return;
+      if (e.key === "Enter") { pinInloggen(); return; }
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       if (e.key >= "0" && e.key <= "9" && ingevoerdeCode.length < PIN_LENGTE) {
         ingevoerdeCode += e.key; tekenPinDots();
-        if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
       } else if (e.key === "Backspace") {
         ingevoerdeCode = ingevoerdeCode.slice(0, -1); tekenPinDots();
       }
     });
+
+    function pinInloggen() {
+      const f = document.getElementById("login-fout");
+      if (loginModus === "register" && !/^\d{8,12}$/.test(ingevoerdeCode)) { f.textContent = "Kies een nieuwe code van 8 tot 12 cijfers."; return; }
+      if (ingevoerdeCode.length < 4) { f.textContent = "Voer je code in."; return; }
+      probeerInloggen();
+    }
+    document.getElementById("pin-inloggen").addEventListener("click", pinInloggen);
 
     async function probeerInloggen() {
       const foutVeld = document.getElementById("login-fout");

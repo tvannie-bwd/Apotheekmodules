@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Beveiliging</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #1a1a1a; }
+    h1 { font-size: 1.4rem; margin-bottom: 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 8px; color: #333; }
+    p.subtitle { color: #666; margin-top: 0; }
+    a { color: #2b6cb0; }
+    .kaart { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin: 16px 0; background: #fff; }
+    .status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+    .status.aan { background: #e3f4e8; color: #1b6b35; }
+    .status.uit { background: #fdecea; color: #a12a1f; }
+    button { font-family: inherit; font-size: 0.95rem; padding: 8px 14px; border-radius: 6px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+    button.primary { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
+    button.danger { color: #a12a1f; border-color: #e0a8a2; }
+    input[type=text] { font-family: inherit; font-size: 1.1rem; padding: 8px; width: 11em; letter-spacing: 0.12em; text-align: center; border: 1px solid #bbb; border-radius: 6px; }
+    ol { padding-left: 1.2rem; line-height: 1.55; }
+    .geheim { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1rem; letter-spacing: 0.08em; background: #f3f4f6; padding: 6px 10px; border-radius: 6px; display: inline-block; word-break: break-all; }
+    .codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
+    .codes span { font-family: ui-monospace, Menlo, Consolas, monospace; background: #f3f4f6; padding: 8px; border-radius: 6px; text-align: center; font-size: 1.05rem; }
+    .waarschuwing { background: #fff7e0; border: 1px solid #e6c866; border-radius: 6px; padding: 8px 12px; font-size: 0.88rem; }
+    .fout { color: #b3261e; font-size: 0.9rem; min-height: 1.2em; margin-top: 6px; }
+    .klein { font-size: 0.85rem; color: #666; }
+    #qr { display: inline-block; padding: 8px; background: #fff; border: 1px solid #ddd; border-radius: 6px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Beveiliging</h1>
+  <p class="subtitle"><a href="/">← Naar Magistraal</a></p>
+
+  <div class="kaart" id="niet-aangemeld" hidden>
+    <p>Je bent niet aangemeld (of je sessie is verlopen). Meld eerst aan via <a href="/">de startpagina</a> en kom daarna terug naar deze pagina.</p>
+  </div>
+
+  <div id="inhoud" hidden>
+    <div class="kaart">
+      <h2>Tweestapsverificatie <span id="status" class="status uit">uit</span></h2>
+      <p>Bij het aanmelden vraagt het programma dan, naast de apotheeknaam en de code, ook een code van 6 cijfers uit een authenticator-app op je telefoon (Google Authenticator, Microsoft Authenticator, ...). Een gestolen of geraden code volstaat dan niet meer om binnen te komen.</p>
+
+      <div id="blok-uit">
+        <button class="primary" id="start-btn" type="button">Tweestapsverificatie instellen</button>
+      </div>
+
+      <div id="blok-installeren" hidden>
+        <ol>
+          <li>Installeer een authenticator-app op je telefoon als je er nog geen hebt.</li>
+          <li>Voeg een nieuwe account toe en scan deze QR-code, of geef de sleutel hieronder met de hand in.</li>
+          <li>Geef de code van 6 cijfers uit de app hieronder in en klik op Bevestigen.</li>
+        </ol>
+        <div id="qr"></div>
+        <p class="klein">Lukt scannen niet? Sleutel: <span class="geheim" id="geheim"></span></p>
+        <label for="bevestig-code" class="klein">Code uit de app</label><br />
+        <input id="bevestig-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" />
+        <button class="primary" id="bevestig-btn" type="button">Bevestigen</button>
+        <button id="annuleer-btn" type="button">Annuleren</button>
+        <div class="fout" id="fout-installeren"></div>
+      </div>
+
+      <div id="blok-codes" hidden>
+        <div class="waarschuwing"><strong>Bewaar deze herstelcodes nu op een veilige plaats</strong> (bv. afgedrukt in de kluis van de apotheek). Ze verschijnen maar één keer. Elke code werkt één keer, voor als je telefoon kwijt of stuk is.</div>
+        <div class="codes" id="codes-lijst"></div>
+        <button id="kopieer-codes-btn" type="button">Kopieer codes</button>
+        <button class="primary" id="klaar-btn" type="button">Ik heb ze bewaard</button>
+      </div>
+
+      <div id="blok-aan" hidden>
+        <p class="klein" id="herstel-teller"></p>
+        <label for="uit-code" class="klein">Om uit te schakelen: code uit de app (of een herstelcode)</label><br />
+        <input id="uit-code" type="text" autocomplete="one-time-code" maxlength="9" />
+        <button class="danger" id="uit-btn" type="button">Uitschakelen</button>
+        <div class="fout" id="fout-uit"></div>
+      </div>
+    </div>
+
+    <div class="kaart">
+      <h2>Inlogcode wijzigen</h2>
+      <p>Kies een nieuwe code van <strong>8 tot 12 cijfers</strong>. Je gegevens blijven ongewijzigd. Iedereen die al is aangemeld, blijft aangemeld; nieuwe aanmeldingen gebruiken de nieuwe code. Geef de nieuwe code door aan wie ze nodig heeft.</p>
+      <label for="code-huidig" class="klein">Huidige code</label><br />
+      <input id="code-huidig" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12" /><br />
+      <label for="code-nieuw" class="klein">Nieuwe code (8 tot 12 cijfers)</label><br />
+      <input id="code-nieuw" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" /><br />
+      <label for="code-nieuw2" class="klein">Nieuwe code nogmaals</label><br />
+      <input id="code-nieuw2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" /><br />
+      <p><button class="primary" id="code-wijzig-btn" type="button">Code wijzigen</button></p>
+      <div class="fout" id="fout-code"></div>
+      <p id="ok-code" class="klein" style="color:#2f7a3d;"></p>
+    </div>
+
+    <div class="kaart">
+      <h2>Vertrouwd netwerk (de apotheek)</h2>
+      <p>Heeft de apotheek een <strong>vast IP-adres</strong>, dan kan de tweede stap vanaf dat adres worden overgeslagen. Apotheeknaam en code blijven altijd verplicht, en buiten de apotheek is de code uit de app nodig. Dit geldt alleen voor jullie apotheek.</p>
+      <p>Jouw huidige IP-adres: <span class="geheim" id="mijn-ip">onbekend</span> <span id="ip-status" class="klein"></span></p>
+      <p><button id="ip-toevoegen-btn" type="button">Dit IP-adres vertrouwen</button></p>
+      <div id="ip-lijst"></div>
+      <div class="fout" id="fout-ip"></div>
+      <p><label><input type="checkbox" id="ip-beperking"> <strong>Inloggen alleen vanaf deze vertrouwde netwerken</strong></label></p>
+      <p class="klein" id="ip-beperking-info">Als dit aan staat, kan niemand buiten de lijst hierboven nog aanmelden (ook niet met de juiste code). Vanaf een vertrouwd netwerk is dan alleen de code nodig, zonder authenticator. Verandert het IP-adres van de apotheek en kom je er niet meer in, zet dan in Netlify de omgevingsvariabele <code>IP_BEPERKING_UIT</code> op <code>ja</code>, log in, voeg het nieuwe adres toe en haal de variabele weer weg.</p>
+      <p class="klein">Doe dit alleen op een computer in de apotheek. Vraag het vaste IP-adres na bij je internetprovider: verandert het adres (dynamisch IP), dan wordt de tweede stap daar opnieuw gevraagd en kan je het nieuwe adres hier toevoegen.</p>
+    </div>
+
+    <div class="kaart">
+      <h2>Hoe werkt het in de praktijk?</h2>
+      <ul>
+        <li>Iedereen die zich aanmeldt op een <strong>nieuw toestel of nieuwe browser</strong> geeft eenmalig de code uit de app in. Vink "Dit toestel 30 dagen onthouden" aan om dat daarna niet elke keer te moeten doen.</li>
+        <li>De apotheek heeft één account. Scan de QR-code daarom met <strong>alle telefoons</strong> die codes moeten kunnen geven, nu bij het instellen. Later kan dat niet meer.</li>
+        <li>Na <strong>3 foute pogingen</strong> is aanmelden 15 minuten geblokkeerd.</li>
+        <li>Een aanmelding blijft <strong>12 uur</strong> geldig. Daarna meld je opnieuw aan.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const API = "/api/beveiliging";
+    const token = (() => { try { return localStorage.getItem("magistraal-token"); } catch (e) { return null; } })();
+    const el = (id) => document.getElementById(id);
+    let herstelcodes = [];
+
+    async function api(opties) {
+      const res = await fetch(API, Object.assign({ headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, cache: "no-store" }, opties || {}));
+      if (res.status === 401 && !(opties && opties.body && /"actie":"(bevestig|uit|code-wijzigen)"/.test(opties.body))) {
+        try { localStorage.removeItem("magistraal-token"); } catch (e) {}
+        toonNietAangemeld();
+        throw new Error("sessie");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Er ging iets mis.");
+      return data;
+    }
+    function toonNietAangemeld() { el("inhoud").hidden = true; el("niet-aangemeld").hidden = false; }
+
+    function toon(staat) {
+      el("status").textContent = staat.tweeStap ? "aan" : "uit";
+      el("status").className = "status " + (staat.tweeStap ? "aan" : "uit");
+      el("blok-uit").hidden = !!staat.tweeStap;
+      el("blok-aan").hidden = !staat.tweeStap;
+      el("blok-installeren").hidden = true;
+      el("blok-codes").hidden = true;
+      el("mijn-ip").textContent = staat.jouwIp || "onbekend";
+      el("ip-status").textContent = staat.ipVertrouwd ? "(vertrouwd)" : "";
+      el("ip-toevoegen-btn").hidden = !!staat.ipVertrouwd || !staat.jouwIp;
+      tekenIps(staat.vertrouwdeIps || []);
+      el("ip-beperking").checked = !!staat.ipBeperking;
+      el("ip-beperking").disabled = !staat.ipVertrouwd && !staat.ipBeperking;
+      el("ip-beperking-info").dataset.nood = staat.noodUit ? "1" : "";
+      if (staat.noodUit) el("fout-ip").textContent = "Let op: de noodweg IP_BEPERKING_UIT staat aan in Netlify, de beperking is momenteel niet actief.";
+      if (staat.tweeStap) el("herstel-teller").textContent = staat.herstelcodesOver + " herstelcodes over.";
+    }
+
+    el("code-wijzig-btn").addEventListener("click", async () => {
+      el("fout-code").textContent = ""; el("ok-code").textContent = "";
+      const nieuw = el("code-nieuw").value;
+      if (nieuw !== el("code-nieuw2").value) { el("fout-code").textContent = "De twee nieuwe codes zijn niet gelijk."; return; }
+      if (!/^\d{8,12}$/.test(nieuw)) { el("fout-code").textContent = "De nieuwe code moet uit 8 tot 12 cijfers bestaan."; return; }
+      try {
+        await api({ method: "POST", body: JSON.stringify({ actie: "code-wijzigen", huidigeCode: el("code-huidig").value, nieuweCode: nieuw }) });
+        el("code-huidig").value = ""; el("code-nieuw").value = ""; el("code-nieuw2").value = "";
+        el("ok-code").textContent = "Je code is gewijzigd. Gebruik vanaf nu de nieuwe code om aan te melden.";
+      } catch (e) { if (e.message !== "sessie") el("fout-code").textContent = e.message; }
+    });
+
+    function tekenIps(lijst) {
+      const doel = el("ip-lijst"); doel.innerHTML = "";
+      lijst.forEach((ip) => {
+        const rij = document.createElement("p");
+        rij.className = "klein";
+        const t = document.createElement("span"); t.className = "geheim"; t.textContent = ip;
+        const b = document.createElement("button"); b.type = "button"; b.textContent = "Verwijderen"; b.style.marginLeft = "8px";
+        b.addEventListener("click", async () => {
+          try { const d = await api({ method: "POST", body: JSON.stringify({ actie: "ip-verwijderen", ip }) }); await laad(); } catch (e) { if (e.message !== "sessie") el("fout-ip").textContent = e.message; }
+        });
+        rij.appendChild(t); rij.appendChild(b); doel.appendChild(rij);
+      });
+    }
+    el("ip-toevoegen-btn").addEventListener("click", async () => {
+      el("fout-ip").textContent = "";
+      try { await api({ method: "POST", body: JSON.stringify({ actie: "ip-toevoegen" }) }); await laad(); } catch (e) { if (e.message !== "sessie") el("fout-ip").textContent = e.message; }
+    });
+
+    el("ip-beperking").addEventListener("change", async (e) => {
+      el("fout-ip").textContent = "";
+      try { await api({ method: "POST", body: JSON.stringify({ actie: "ip-beperking", aan: e.target.checked }) }); } catch (err) { e.target.checked = !e.target.checked; if (err.message !== "sessie") el("fout-ip").textContent = err.message; }
+      await laad();
+    });
+
+    async function laad() {
+      if (!token) { toonNietAangemeld(); return; }
+      try { toon(await api()); el("inhoud").hidden = false; } catch (e) { if (e.message !== "sessie") { el("inhoud").hidden = false; el("fout-uit").textContent = e.message; } }
+    }
+
+    el("start-btn").addEventListener("click", async () => {
+      try {
+        const d = await api({ method: "POST", body: JSON.stringify({ actie: "start" }) });
+        el("geheim").textContent = d.geheim.replace(/(.{4})/g, "$1 ").trim();
+        el("qr").innerHTML = "";
+        if (window.QRCode) new QRCode(el("qr"), { text: d.otpauth, width: 192, height: 192 });
+        else el("qr").textContent = "QR-code kon niet geladen worden. Gebruik de sleutel hieronder.";
+        el("blok-uit").hidden = true; el("blok-installeren").hidden = false;
+        el("bevestig-code").value = ""; el("fout-installeren").textContent = "";
+        el("bevestig-code").focus();
+      } catch (e) { if (e.message !== "sessie") alert(e.message); }
+    });
+    el("annuleer-btn").addEventListener("click", () => { el("blok-installeren").hidden = true; el("blok-uit").hidden = false; });
+    el("bevestig-btn").addEventListener("click", async () => {
+      el("fout-installeren").textContent = "";
+      try {
+        const d = await api({ method: "POST", body: JSON.stringify({ actie: "bevestig", code: el("bevestig-code").value }) });
+        herstelcodes = d.herstelcodes;
+        el("codes-lijst").innerHTML = "";
+        herstelcodes.forEach((c) => { const s = document.createElement("span"); s.textContent = c; el("codes-lijst").appendChild(s); });
+        el("blok-installeren").hidden = true; el("blok-codes").hidden = false;
+        el("status").textContent = "aan"; el("status").className = "status aan";
+      } catch (e) { if (e.message !== "sessie") el("fout-installeren").textContent = e.message; }
+    });
+    el("kopieer-codes-btn").addEventListener("click", async () => {
+      const tekst = herstelcodes.join("\n");
+      let ok = false;
+      try { await navigator.clipboard.writeText(tekst); ok = true; } catch (e) {}
+      el("kopieer-codes-btn").textContent = ok ? "Gekopieerd ✓" : "Selecteer de codes en kopieer met Ctrl+C";
+    });
+    el("klaar-btn").addEventListener("click", () => { herstelcodes = []; el("codes-lijst").innerHTML = ""; laad(); });
+    el("uit-btn").addEventListener("click", async () => {
+      el("fout-uit").textContent = "";
+      try { toon(await api({ method: "POST", body: JSON.stringify({ actie: "uit", code: el("uit-code").value }) })); el("uit-code").value = ""; }
+      catch (e) { if (e.message !== "sessie") el("fout-uit").textContent = e.message; }
+    });
+    laad();
+  </script>
+</body>
+</html>

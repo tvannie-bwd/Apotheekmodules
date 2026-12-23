@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { apotheekVanToken } from "./_auth.js";
 
 // Hergebruikt hetzelfde login-systeem als de andere modules. Eigen store
 // per apotheek voor de vaste recepten (huisbereidingen).
@@ -59,21 +60,8 @@ function normaliseerExtraKost(k) {
 }
 
 export default async (req) => {
-  const tokenSecret = process.env.TOKEN_SECRET;
-  const meegestuurdToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-
-  let apotheekId;
-  if (!tokenSecret) {
-    apotheekId = "dev";
-  } else {
-    const [id, signature] = meegestuurdToken.split(".");
-    if (!id || !signature) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    const verwachteSignature = await hmacHex(id, tokenSecret);
-    if (signature !== verwachteSignature) {
-      return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    }
-    apotheekId = id;
-  }
+  const apotheekId = await apotheekVanToken(req);
+  if (!apotheekId) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
 
   const store = getStore(`huisbereidingen-${apotheekId}`);
   const url = new URL(req.url);
@@ -288,6 +276,7 @@ export default async (req) => {
       eenheidLabel: body.eenheidLabel ?? "",
       aantalVerkoopeenheden: getalOf(body.aantalVerkoopeenheden, 1),
       verkoopprijs: getalOf(body.verkoopprijs),
+      vergelijkingsprijs: getalOf(body.vergelijkingsprijs),
       aantalVerkocht: getalOf(body.aantalVerkocht),
       ingredienten: body.ingredienten.map(normaliseerIngredient),
       extraKosten: Array.isArray(body.extraKosten) ? body.extraKosten.map(normaliseerExtraKost) : [],
@@ -317,6 +306,7 @@ export default async (req) => {
       eenheidLabel: body.eenheidLabel ?? existing.eenheidLabel,
       aantalVerkoopeenheden: body.aantalVerkoopeenheden !== undefined ? getalOf(body.aantalVerkoopeenheden, 1) : existing.aantalVerkoopeenheden,
       verkoopprijs: body.verkoopprijs !== undefined ? getalOf(body.verkoopprijs) : existing.verkoopprijs,
+      vergelijkingsprijs: body.vergelijkingsprijs !== undefined ? getalOf(body.vergelijkingsprijs) : (existing.vergelijkingsprijs ?? 0),
       aantalVerkocht: body.aantalVerkocht !== undefined ? getalOf(body.aantalVerkocht) : existing.aantalVerkocht,
       ingredienten: Array.isArray(body.ingredienten)
         ? body.ingredienten.map(normaliseerIngredient)

@@ -1,6 +1,6 @@
 # Apotheek — Magistraal, Speciale bestellingen, Contact arts, Mutualiteiten, Huisbereidingen, Titularis & Bandagisterie
 
-Dit project bevat zeven modules die dezelfde login/apotheek-accounts delen:
+Dit project bevat acht modules die dezelfde login/apotheek-accounts delen:
 
 - **Magistraal** (`public/index.html`, `netlify/functions/magistraal.js`):
   patiëntgebonden en voorraad-bereidingen, zie verder in dit document.
@@ -33,6 +33,14 @@ Dit project bevat zeven modules die dezelfde login/apotheek-accounts delen:
   (`PP − AP`) en desgewenst de totale winst (bij een ingegeven aantal
   verkocht) worden automatisch getoond. Recepten blijven bewaard,
   herbruikbaar en aanpasbaar; de prijs wordt altijd live herberekend.
+- **Attesten uitlezen** (`public/attesten-uitlezen.html`, `netlify/functions/attestenuitlezen.js`):
+  leest gescande of digitale machtigingsattesten (PDF) uit naar een tabel
+  (naam, bestanddeel, merknaam, aantal verpakkingen, geldigheid) met export naar
+  Excel/CSV. Het uitlezen gebeurt volledig in de browser: PDF's en
+  patiëntgegevens gaan nooit naar de server. Enkel het geleerde
+  geneesmiddel-geheugen (merknaam/dosering/aantal/notitie per bestanddeel) wordt
+  per apotheek bewaard (store `attestenuitlezen-<apotheek>`), zodat het op elke
+  pc beschikbaar is. Gebruikt dezelfde login als de andere modules.
 - **Titularis** (`public/titularis.html`, `netlify/functions/titularis.js`):
   module met een **extra beveiligingslaag**, enkel toegankelijk voor de
   titularis. Bovenop de gewone apotheek-login moet je hier een eigen
@@ -58,6 +66,14 @@ Dit project bevat zeven modules die dezelfde login/apotheek-accounts delen:
   het **Dagboekenboek** (met "Heropenen" als het toch nog niet klaar was).
   Per dagboek kan je een **verzamelstaat afdrukken** (klaar om als basis
   voor de factuur via je apotheeksoftware te gebruiken).
+  **Bijlagen 93 (voorschriften):** per patiënt bewaar je de scan van het medisch
+  voorschrift (PDF, JPG of PNG, max. 5 MB) met begindatum en duur (standaard
+  12 maanden; "geldig t.e.m." = begindatum + duur - 1 dag). Bij elk dagboek van die
+  patiënt (gekoppeld op INSZ, anders op naam) zie je of het voorschrift de periode
+  dekt, bijna verloopt of verlopen is. Opslag: `b93-<id>` (gegevens) en
+  `b93bestand-<id>` (bestand) in de store `bandagisterie-<apotheekId>`.
+  **Tarieven 2025:** een tweede tarieventabel ("vanaf 1 januari 2025") wordt
+  automatisch gebruikt voor dagboeken met een periode vóór 1 januari 2026.
 
 Alle zeven modules gebruiken **dezelfde login** (`/api/login`, `/api/register`,
 dezelfde `apotheek-accounts`-store) — eenmaal aanmelden op één pagina, en de
@@ -209,3 +225,21 @@ of koppel deze map via Git aan een Netlify-site.
   bevat het `apotheekId`, dus elke module kan daarmee zijn eigen
   `<modulenaam>-<apotheekId>` store aanmaken.
 
+
+
+## Beveiliging (login)
+
+- **Sessies** verlopen na 12 uur (instelbaar met de omgevingsvariabele `SESSIE_UREN`). Token = `apotheek.verloopt.handtekening`,
+  gecontroleerd door `netlify/functions/_auth.js` (gedeeld door alle modules).
+- **Blokkering:** na 3 foute pogingen is aanmelden voor die apotheek 15 minuten geblokkeerd.
+- **Codes** worden opgeslagen met PBKDF2 en een eigen salt. Oudere accounts worden bij de eerstvolgende geslaagde login automatisch omgezet.
+- **Tweestapsverificatie (optioneel, per apotheek):** `public/beveiliging.html` (QR-code voor een authenticator-app + 8 eenmalige
+  herstelcodes). Bij het aanmelden vraagt `public/tweestap.js` (in elke pagina opgenomen) de code van 6 cijfers. Een toestel kan 30 dagen
+  onthouden worden. Noodknop als telefoon én herstelcodes weg zijn: zet de omgevingsvariabele `TWEESTAP_UITGESCHAKELD` op `ja`
+  (Netlify > Site configuration > Environment variables), meld aan, zet 2FA opnieuw in en verwijder de variabele.
+- `TOKEN_SECRET` moet ingesteld blijven (lange willekeurige tekst); zonder deze variabele draait het programma in dev-modus zonder beveiliging.
+- **Vertrouwd netwerk (per apotheek):** op `public/beveiliging.html` kan de apotheek haar vaste IP-adres als vertrouwd opslaan (knop "Dit IP-adres vertrouwen"
+  op een computer in de apotheek). Vanaf dat adres wordt de tweede stap overgeslagen; apotheeknaam en code blijven verplicht. Dit geldt enkel voor die apotheek.
+- **Inloggen alleen vanaf vertrouwde netwerken (optioneel):** op dezelfde pagina het vakje "Inloggen alleen vanaf deze vertrouwde netwerken" aanvinken.
+  Vanaf een ander IP-adres kan dan niemand aanmelden (HTTP 403, telt niet als foute poging). Aanzetten kan enkel vanaf een reeds vertrouwd adres, en je kan
+  niet het adres verwijderen waarop je zit. **Noodweg:** zet in Netlify `IP_BEPERKING_UIT=ja`, log in, voeg het nieuwe adres toe en verwijder de variabele.

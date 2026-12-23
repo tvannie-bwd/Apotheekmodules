@@ -1,0 +1,1907 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <script src="/tweestap.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Attesten uitlezen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --paper: #F6F7F2;
+    --paper-raised: #FFFFFF;
+    --ink: #1C2B22;
+    --ink-soft: #57685D;
+    --line: #D8DFD3;
+    --line-strong: #B7C2AE;
+    --green: #2F6B4F;
+    --green-deep: #1F4E39;
+    --green-wash: #E7EFE7;
+    --flag: #9A4A20;
+    --flag-wash: #FBEEE4;
+    --learn: #3A6EA5;
+    --learn-wash: #E8F0F7;
+
+    color-scheme: light;
+    background: var(--paper);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #141813;
+      --paper-raised: #1B211A;
+      --ink: #E8EDE4;
+      --ink-soft: #9FAE9A;
+      --line: #2C352A;
+      --line-strong: #3C4838;
+      --green: #6FAE8C;
+      --green-deep: #8FC7A9;
+      --green-wash: #1F2B22;
+      --flag: #D68E62;
+      --flag-wash: #2B211A;
+      --learn: #7FA8D0;
+      --learn-wash: #1B2733;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #141813;
+    --paper-raised: #1B211A;
+    --ink: #E8EDE4;
+    --ink-soft: #9FAE9A;
+    --line: #2C352A;
+    --line-strong: #3C4838;
+    --green: #6FAE8C;
+    --green-deep: #8FC7A9;
+    --green-wash: #1F2B22;
+    --flag: #D68E62;
+    --flag-wash: #2B211A;
+    --learn: #7FA8D0;
+    --learn-wash: #1B2733;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+  }
+
+  header.top {
+    border-bottom: 1px solid var(--line-strong);
+    padding-bottom: 20px;
+    margin-bottom: 28px;
+  }
+  header.top .kicker {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.02em;
+    color: var(--green);
+    margin: 0 0 8px;
+  }
+  header.top h1 {
+    font-size: 26px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+  }
+  header.top p {
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: 14.5px;
+    max-width: 62ch;
+  }
+
+  section { margin-bottom: 32px; }
+  h2.section-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: none;
+    color: var(--ink-soft);
+    margin: 0 0 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  h2.section-title .n {
+    font-family: "IBM Plex Mono", monospace;
+    color: var(--green);
+    font-size: 12px;
+  }
+
+  /* Dropzone */
+  #dropzone {
+    border: 1.5px dashed var(--line-strong);
+    background: var(--paper-raised);
+    border-radius: 4px;
+    padding: 30px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  #dropzone.drag {
+    border-color: var(--green);
+    background: var(--green-wash);
+  }
+  #dropzone .icon {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 22px;
+    color: var(--green);
+    margin-bottom: 8px;
+  }
+  #dropzone .main {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  #dropzone .sub {
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin-top: 4px;
+  }
+  #fileInput { display: none; }
+
+  /* Processing list */
+  #queue {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 14px;
+  }
+  #queue:empty { display: none; margin-top: 0; }
+  .qrow {
+    background: var(--paper-raised);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13.5px;
+  }
+  .qrow .fname {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  .qrow .status {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .qrow .status.ok { color: var(--green); }
+  .qrow .status.busy { color: var(--ink-soft); }
+  .qrow .status.err { color: var(--flag); }
+
+  /* Table */
+  .table-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--paper-raised);
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 900px;
+    font-size: 13.5px;
+  }
+  thead th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 11.5px;
+    letter-spacing: 0.01em;
+    color: var(--ink-soft);
+    background: var(--green-wash);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line-strong);
+    white-space: nowrap;
+  }
+  thead th.sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+  thead th.sortable:hover {
+    color: var(--green-deep);
+  }
+  .sort-arrow {
+    display: inline-block;
+    width: 1em;
+    margin-left: 2px;
+    color: var(--green);
+    font-size: 10px;
+  }
+  .search-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  #searchBox {
+    flex: 0 1 320px;
+    font: inherit;
+    font-size: 13.5px;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 3px;
+    background: var(--paper-raised);
+    color: var(--ink);
+  }
+  #searchBox:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 1.5px var(--green);
+  }
+  .collapsible-col {
+    display: none;
+  }
+  #resultTable.show-extra .collapsible-col {
+    display: table-cell;
+  }
+  .dose-select {
+    font: inherit;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    padding: 3px 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    background: var(--paper-raised);
+    color: var(--ink);
+    max-width: 100%;
+  }
+  .dose-select:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 1.5px var(--green);
+  }
+  tbody td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--green-wash); }
+  td[contenteditable] {
+    min-width: 70px;
+  }
+  td[contenteditable="true"] {
+    outline: none;
+  }
+  td[contenteditable="true"]:focus {
+    background: var(--paper-raised);
+    box-shadow: inset 0 0 0 1.5px var(--green);
+    border-radius: 2px;
+  }
+  td[contenteditable="false"] {
+    cursor: default;
+  }
+  td[contenteditable="false"]:hover {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    border-radius: 2px;
+  }
+  td.mono { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
+  td.flagged {
+    background: var(--flag-wash);
+  }
+  td.flagged::after {
+    content: "niet gevonden — controleer";
+    display: block;
+    font-size: 10.5px;
+    color: var(--flag);
+    margin-top: 2px;
+    font-style: italic;
+  }
+  td.flagged:empty::before {
+    content: "\00a0";
+  }
+  td.learned {
+    background: var(--learn-wash);
+  }
+  td.learned::after {
+    content: "ingevuld o.b.v. eerdere invoer — controleer";
+    display: block;
+    font-size: 10.5px;
+    color: var(--learn);
+    margin-top: 2px;
+    font-style: italic;
+  }
+  td.learned.learned-short::after {
+    content: "ingevuld";
+  }
+  td.collapsible {
+    max-width: 260px;
+  }
+  .cell-value.collapsed {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .collapse-hint {
+    display: block;
+    font-size: 10.5px;
+    color: var(--green);
+    font-style: italic;
+    cursor: pointer;
+    margin-top: 2px;
+  }
+  .collapse-hint:hover {
+    text-decoration: underline;
+  }
+  .rowsource {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .del-btn {
+    background: none;
+    border: none;
+    color: var(--ink-soft);
+    cursor: pointer;
+    font-size: 15px;
+    padding: 2px 6px;
+    line-height: 1;
+  }
+  .del-btn:hover { color: var(--flag); }
+
+  #emptyState {
+    padding: 28px 12px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 13.5px;
+  }
+
+  /* Actions bar */
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  button.btn {
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 9px 16px;
+    border-radius: 3px;
+    border: 1px solid var(--line-strong);
+    background: var(--paper-raised);
+    color: var(--ink);
+    cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  button.btn:hover:not(:disabled) { border-color: var(--green); }
+  button.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.btn.primary {
+    background: var(--green);
+    border-color: var(--green);
+    color: #fff;
+  }
+  button.btn.primary:hover:not(:disabled) { background: var(--green-deep); border-color: var(--green-deep); }
+  .actions .note {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+
+  .footnote {
+    margin-top: 40px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-soft);
+    max-width: 68ch;
+  }
+
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 24px 14px 60px; }
+    header.top h1 { font-size: 22px; }
+  }
+
+/* --- Module: login overlay --- */
+#loginOverlay{position:fixed;inset:0;background:rgba(20,24,28,.72);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}
+#loginOverlay.show{display:flex}
+#loginOverlay .box{background:#fff;color:#1c2227;border-radius:12px;padding:24px;max-width:340px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3);font-family:inherit}
+#loginOverlay h2{margin:0 0 12px;font-size:1.15rem}
+#loginOverlay label{display:block;font-size:.85rem;margin:10px 0 4px}
+#loginOverlay input{width:100%;box-sizing:border-box;padding:9px 10px;font-size:1rem;border:1px solid #b9c0c7;border-radius:6px}
+#loginOverlay button{margin-top:16px;width:100%;padding:10px;font-size:1rem;border:0;border-radius:6px;background:#1f6f5c;color:#fff;cursor:pointer}
+#loginOverlay .err{color:#b3261e;font-size:.85rem;min-height:1.2em;margin-top:8px}
+#syncState{font-size:.78rem;opacity:.7;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle"><form class="box" id="loginForm">
+  <h2 id="loginTitle">Aanmelden</h2>
+  <label for="loginApotheek">Apotheek</label><input id="loginApotheek" autocomplete="username" required>
+  <label for="loginPin">Pincode (4 cijfers)</label><input id="loginPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="current-password" required>
+  <div class="err" id="loginErr"></div>
+  <button type="submit">Aanmelden</button>
+</form></div>
+<div class="wrap">
+
+  <header class="top">
+    <p style="font-size:.85rem; margin:0 0 8px;"><a href="/">← Naar Magistraal</a> · <a href="/bestellingen.html">Speciale bestellingen</a> · <a href="/contact-arts.html">Contact arts</a> · <a href="/mutualiteiten.html">Mutualiteiten</a> · <a href="/huisbereidingen.html">Huisbereidingen</a> · <a href="/titularis.html">Titularis</a> · <a href="/bandagisterie.html">Bandagisterie</a></p>
+    <p class="kicker">Module · machtigingsattesten</p>
+    <h1>Attesten uitlezen</h1>
+    <p>Laad de gescande of digitale machtigingsattesten in. Elk attest wordt automatisch uitgelezen naar naam, werkzaam bestanddeel, merknaam, aantal verpakkingen, attestnummer en geldigheidsperiode. Gemarkeerde velden zijn niet gevonden en vragen controle — elke cel is aanpasbaar.</p>
+    <p id="syncState"></p>
+  </header>
+
+  <section>
+    <h2 class="section-title"><span class="n">01</span> Attesten toevoegen</h2>
+    <div id="dropzone" tabindex="0" role="button" aria-label="Attesten toevoegen">
+      <div class="icon">&#8595;</div>
+      <div class="main">Sleep PDF's hierheen, of klik om te kiezen</div>
+      <div class="sub">Meerdere bestanden tegelijk toegestaan, ook één PDF met meerdere attesten achter elkaar gescand · tekstlaag wordt eerst geprobeerd, OCR als terugval</div>
+    </div>
+    <input type="file" id="fileInput" accept="application/pdf" multiple>
+    <div id="queue"></div>
+  </section>
+
+  <section>
+    <h2 class="section-title"><span class="n">02</span> Overzicht</h2>
+    <div class="search-bar">
+      <input type="text" id="searchBox" placeholder="Zoek op naam of merknaam…">
+      <button class="btn" id="toggleExtraCols" type="button">Paragraaf &amp; attestnummer tonen</button>
+      <span class="note" id="searchCount"></span>
+    </div>
+    <div class="table-scroll">
+      <table id="resultTable">
+        <thead>
+          <tr>
+            <th class="sortable" data-sort="naam">Naam en voornaam patiënt<span class="sort-arrow"></span></th>
+            <th>Werkzaam bestanddeel</th>
+            <th class="sortable" data-sort="merknaam">Merknaam<span class="sort-arrow"></span></th>
+            <th>Dosering</th>
+            <th>Aantal op attest</th>
+            <th>Berekende verpakkingen</th>
+            <th>Notitie</th>
+            <th class="collapsible-col">Paragraaf</th>
+            <th class="collapsible-col">Attestnummer</th>
+            <th>Begindatum</th>
+            <th class="sortable" data-sort="eind">Vervaldatum<span class="sort-arrow"></span></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+      <div id="emptyState">Nog geen attesten verwerkt.</div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="exportXlsx" disabled>Exporteer naar Excel</button>
+      <button class="btn" id="exportCsv" disabled>Exporteer naar CSV</button>
+      <button class="btn" id="addRow">+ Lege rij toevoegen</button>
+      <button class="btn" id="loadExample">Voorbeelddata laden</button>
+      <button class="btn" id="clearMemory">Geleerde koppelingen wissen</button>
+      <span class="note" id="rowCount"></span>
+    </div>
+  </section>
+
+  <p class="footnote">
+    Uitlezing gebeurt volledig in de browser — er wordt niets naar een server verstuurd. De herkenning is op basis van het standaard CM- en Solidaris-machtigingsformulier; bij afwijkende lay-out of een lastig leesbare scan kan een veld verkeerd of leeg blijven. Eén PDF-bestand met meerdere attesten achter elkaar (bv. een volledige scanbatch) wordt automatisch opgesplitst in aparte rijen, telkens wanneer een nieuwe attest-aanhef wordt herkend — bij een lastig leesbare scan kan die opsplitsing af en toe misgaan; controleer dan het aantal rijen. Bij OCR wordt ook automatisch gecontroleerd of de scan op zijn kop staat (vaak het geval bij een volledige stapel door de invoerlade), en zo nodig gecorrigeerd. Controleer sowieso elk gemarkeerd veld voor gebruik. Een grote scanbatch via OCR kan enkele minuten duren. "Voorbeelddata laden" toont wat de tool tot nu toe uit eerder aangeleverde attesten haalde, als voorbeeld van hoe het resultaat eruitziet — inclusief enkele velden die door een moeilijk leesbare scan niet gevonden zijn. Vul je zelf een niet-gevonden merknaam, werkzaam bestanddeel, dosering, aantal of notitie in, dan onthoudt de tool die koppeling in je browser (niet gedeeld, niet naar een server) en vult ze voortaan automatisch aan bij een volgend attest met hetzelfde geneesmiddel — herkenbaar aan de blauwe markering "ingevuld o.b.v. eerdere invoer"; controleer die net zo goed, en gebruik "Geleerde koppelingen wissen" om opnieuw te beginnen. "Notitie" is een vrij invulveld voor eigen opmerkingen bij een geneesmiddel (bv. "bevat 2 pennen per verpakking") en werkt via datzelfde geheugen. "Berekende verpakkingen" is het totaal op het attest gedeeld door de werkelijke inhoud per verpakking (pen, tablet, flacon of spuit) — voor Arexvy, Fasenra, Nilemdo, Metvix, Repatha, Taltz, Forxiga, Cimzia en Nustendi automatisch op basis van de officiële RIZIV-specialiteitenlijst; voor Ozempic, Jardiance, Shingrix, Dupixent, Rilatine, Rinvoq, Rybelsus en Mounjaro via de keuzelijst, omdat die per sterkte verschilt. Klopt dat voor een bepaald geneesmiddel niet, pas het dan gewoon aan in die cel. Staat er geen "toegelaten hoeveelheid" op het attest, dan vult "Aantal op attest" zichzelf aan met "onbeperkt" (en "Berekende verpakkingen" met ∞) — dat geldt zowel wanneer een attest écht geen maximum vermeldt, als wanneer OCR die regel niet kon lezen; controleer dit dus zeker bij een scanbatch, en pas het gerust manueel aan waar nodig.
+  </p>
+
+</div>
+
+
+<script>
+(function () {
+  // pdf.js wordt van een CDN geladen; als dat om welke reden dan ook niet
+  // lukt (netwerkhapering, geblokkeerde bron, ...), mag dat enkel het
+  // PDF-inlezen uittrekken — niet de rest van de pagina (knoppen zoals
+  // "Voorbeelddata laden" hebben hier niets mee te maken).
+  var pdfJsReady = (typeof pdfjsLib !== 'undefined');
+  if (pdfJsReady) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+
+  var dropzone = document.getElementById('dropzone');
+  var fileInput = document.getElementById('fileInput');
+  var queue = document.getElementById('queue');
+  var resultBody = document.getElementById('resultBody');
+  var emptyState = document.getElementById('emptyState');
+  var exportXlsxBtn = document.getElementById('exportXlsx');
+  var exportCsvBtn = document.getElementById('exportCsv');
+  var addRowBtn = document.getElementById('addRow');
+  var loadExampleBtn = document.getElementById('loadExample');
+  var clearMemoryBtn = document.getElementById('clearMemory');
+  var rowCountEl = document.getElementById('rowCount');
+  var searchBox = document.getElementById('searchBox');
+  var toggleExtraColsBtn = document.getElementById('toggleExtraCols');
+  var searchCountEl = document.getElementById('searchCount');
+
+  if (!pdfJsReady) {
+    dropzone.classList.add('drag');
+    dropzone.querySelector('.main').textContent = 'PDF-verwerking kon niet laden (netwerkprobleem)';
+    dropzone.querySelector('.sub').textContent = 'Herlaad de pagina om het opnieuw te proberen. De rest van de tool (voorbeelddata, manuele rijen, export) werkt ondertussen gewoon.';
+    dropzone.style.cursor = 'default';
+  }
+
+  var rows = []; // {id, naam, bestanddeel, merknaam, aantal, attestnr, begin, eind, flags:Set}
+  var rid = 0;
+  var downloadsNS = null;
+  if (typeof claude !== 'undefined' && claude && typeof claude.use === 'function') {
+    claude.use("downloads").then(function (ns) { downloadsNS = ns; }).catch(function () { downloadsNS = null; });
+  }
+
+  dropzone.addEventListener('click', function () { fileInput.click(); });
+  dropzone.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  ['dragenter', 'dragover'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) { e.preventDefault(); dropzone.classList.add('drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (evt) {
+    dropzone.addEventListener(evt, function (e) { e.preventDefault(); dropzone.classList.remove('drag'); });
+  });
+  dropzone.addEventListener('drop', function (e) {
+    var files = Array.prototype.filter.call(e.dataTransfer.files, function (f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); });
+    handleFiles(files);
+  });
+  fileInput.addEventListener('change', function () {
+    handleFiles(Array.prototype.slice.call(fileInput.files));
+    fileInput.value = '';
+  });
+
+  function handleFiles(files) {
+    files.forEach(processFile);
+  }
+
+  function qrow(name) {
+    var el = document.createElement('div');
+    el.className = 'qrow';
+    el.innerHTML = '<span class="fname"></span><span class="status busy">bezig&hellip;</span>';
+    el.querySelector('.fname').textContent = name;
+    queue.appendChild(el);
+    return {
+      set: function (text, cls) {
+        var s = el.querySelector('.status');
+        s.textContent = text;
+        s.className = 'status ' + cls;
+      }
+    };
+  }
+
+  async function processFile(file) {
+    var q = qrow(file.name);
+    try {
+      var buf = await file.arrayBuffer();
+      var pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      var pageLines = await extractLinesPerPage(pdf);
+      var totalTextLen = pageLines.reduce(function (s, l) { return s + l.join(' ').length; }, 0);
+
+      var usedOCR = false;
+      if (totalTextLen < pdf.numPages * 50) {
+        try {
+          pageLines = await runOCR(pdf, q);
+          usedOCR = true;
+        } catch (ocrErr) {
+          console.error(ocrErr);
+          q.set('OCR mislukt', 'err');
+          addRow(blankRow(file.name, ['naam', 'bestanddeel', 'merknaam', 'dosering', 'aantal', 'verpakkingen', 'paragraaf', 'attestnr', 'begin', 'eind']));
+          return;
+        }
+      }
+
+      var groups = splitIntoAttests(pageLines);
+      var added = 0;
+      var skipped = 0;
+      groups.forEach(function (g) {
+        var fullText = g.lines.join(' ').replace(/\s+/g, ' ').trim();
+        if (fullText.length < 40) return;
+        var data = parseAttest(g.lines, fullText);
+        // A page (or group) with neither an attestnummer nor een werkzaam
+        // bestanddeel is vermoedelijk geen machtigingsattest (bv. een
+        // begeleidende brief) — niet als lege rij tonen, gewoon overslaan.
+        if (!data.attestnr && !data.bestanddeel) { skipped++; return; }
+        var pageLabel = g.pages.length > 1
+          ? 'p.' + (g.pages[0] + 1) + '-' + (g.pages[g.pages.length - 1] + 1)
+          : 'p.' + (g.pages[0] + 1);
+        data.source = file.name + (pdf.numPages > 2 ? ' (' + pageLabel + ')' : '');
+        addRow(data);
+        added++;
+      });
+
+      if (added === 0) {
+        q.set('geen attest herkend', 'err');
+        addRow(blankRow(file.name, ['naam', 'bestanddeel', 'merknaam', 'dosering', 'aantal', 'verpakkingen', 'paragraaf', 'attestnr', 'begin', 'eind']));
+      } else {
+        var statusText = (usedOCR ? 'OCR — ' : '') + added + (added === 1 ? ' attest verwerkt' : ' attesten verwerkt');
+        if (skipped) statusText += ', ' + skipped + ' pagina\'s overgeslagen';
+        q.set(statusText, 'ok');
+      }
+    } catch (err) {
+      console.error(err);
+      q.set('fout bij lezen', 'err');
+      addRow(blankRow(file.name, ['naam', 'bestanddeel', 'merknaam', 'dosering', 'aantal', 'verpakkingen', 'paragraaf', 'attestnr', 'begin', 'eind']));
+    }
+  }
+
+  var FRONT_RE = /machtiging tot.{0,40}vergoed|akkoord tegemoetkoming|aanvraag tot een akkoord/i;
+  var TABLE_RE = /in te vullen door de afleverende apotheker|bijkomende informatie voor de rechthebbende/i;
+
+  function classifyPage(lines) {
+    var head = lines.slice(0, 12).join(' ');
+    if (FRONT_RE.test(head)) return 'front';
+    if (TABLE_RE.test(lines.slice(0, 15).join(' '))) return 'table';
+    return 'other';
+  }
+
+  // Groups per-page line arrays into individual attesten. Elk attest bestaat
+  // doorgaans uit een voorpagina (de "front", met de aanhef) en een
+  // tabel-/merknaampagina. Bij losse attesten staat de front meestal eerst;
+  // bij een volledige scanbatch blijkt de tabelpagina er soms juist vóór te
+  // zitten (bv. omdat ze in het klassement bovenop de front lag). Omdat er
+  // geen kruisverwijzing (zoals het attestnummer) op de tabelpagina zelf
+  // staat, is fysieke nabijheid de enige aanwijzing — dus wordt per bestand
+  // eenmalig bepaald welke richting van toepassing is, op basis van of de
+  // allereerste front- of tabelpagina in het bestand een front dan wel een
+  // tabel is.
+  function splitIntoAttests(pageLines) {
+    var types = pageLines.map(classifyPage);
+    var firstSubstantive = null;
+    for (var i = 0; i < types.length; i++) {
+      if (types[i] === 'front' || types[i] === 'table') { firstSubstantive = types[i]; break; }
+    }
+    var reversed = firstSubstantive === 'table';
+    var groups = [];
+
+    if (!reversed) {
+      var current = null;
+      pageLines.forEach(function (lines, idx) {
+        if (types[idx] === 'front' || !current) {
+          current = { pages: [idx], lines: lines.slice() };
+          groups.push(current);
+        } else {
+          current.pages.push(idx);
+          current.lines = current.lines.concat(lines);
+        }
+      });
+    } else {
+      var pending = [];
+      pageLines.forEach(function (lines, idx) {
+        if (types[idx] === 'front') {
+          var pages = pending.concat([idx]);
+          var allLines = [];
+          pages.forEach(function (p) { allLines = allLines.concat(pageLines[p]); });
+          groups.push({ pages: pages, lines: allLines });
+          pending = [];
+        } else {
+          pending.push(idx);
+        }
+      });
+      if (pending.length) {
+        var allLines2 = [];
+        pending.forEach(function (p) { allLines2 = allLines2.concat(pageLines[p]); });
+        groups.push({ pages: pending, lines: allLines2 });
+      }
+    }
+    return groups;
+  }
+
+  async function extractLinesPerPage(pdf) {
+    var pages = [];
+    for (var p = 1; p <= pdf.numPages; p++) {
+      var page = await pdf.getPage(p);
+      var content = await page.getTextContent();
+      var buckets = new Map();
+      content.items.forEach(function (item) {
+        if (!item.str || !item.str.trim()) return;
+        var y = Math.round(item.transform[5] / 2) * 2;
+        if (!buckets.has(y)) buckets.set(y, []);
+        buckets.get(y).push(item);
+      });
+      var keys = Array.from(buckets.keys()).sort(function (a, b) { return b - a; });
+      var pageOut = [];
+      keys.forEach(function (k) {
+        var items = buckets.get(k).sort(function (a, b) { return a.transform[4] - b.transform[4]; });
+        var text = items.map(function (i) { return i.str; }).join(' ').replace(/\s+/g, ' ').trim();
+        if (text) pageOut.push(text);
+      });
+      pages.push(pageOut);
+    }
+    return pages;
+  }
+
+  var tesseractLoaded = false;
+  function loadTesseract() {
+    if (tesseractLoaded) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js';
+      s.onload = function () { tesseractLoaded = true; resolve(); };
+      s.onerror = function () { reject(new Error('Tesseract kon niet geladen worden')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  var MAX_OCR_PAGES = 80;
+  var ROTATION_KEYWORDS = ['machtiging', 'rechthebbende', 'apotheker', 'mutualiteit', 'paragraaf',
+    'vergoeding', 'specialiteit', 'volgnummer', 'ziekenfonds', 'betreft', 'akkoord', 'adviserend'];
+
+  async function renderRotated(page, scale, rotationDeg) {
+    var viewport = page.getViewport({ scale: scale, rotation: rotationDeg });
+    var canvas = document.createElement('canvas');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    var ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+    return canvas;
+  }
+
+  function cropTop(canvas, fraction) {
+    var h = Math.max(1, Math.round(canvas.height * fraction));
+    var out = document.createElement('canvas');
+    out.width = canvas.width;
+    out.height = h;
+    out.getContext('2d').drawImage(canvas, 0, 0, canvas.width, h, 0, 0, canvas.width, h);
+    return out;
+  }
+
+  function scoreOcrText(text) {
+    var lower = text.toLowerCase();
+    var score = 0;
+    ROTATION_KEYWORDS.forEach(function (k) { if (lower.indexOf(k) !== -1) score += 10; });
+    var letters = (text.match(/[a-zà-ÿ]/gi) || []).length;
+    score += Math.min(letters, 200) * 0.1;
+    return score;
+  }
+
+  // Batchscans komen er vaak (deels) op hun kop uit — de hele stapel ging
+  // in één richting door de invoerlade. Bepaal daarom één keer, op de
+  // eerste pagina, welke van de 4 standaardrotaties de meest leesbare tekst
+  // oplevert, en gebruik die rotatie daarna voor het hele bestand.
+  async function detectRotation(page, worker, q) {
+    var rotations = [0, 90, 180, 270];
+    var best = { rot: 0, score: -1 };
+    for (var i = 0; i < rotations.length; i++) {
+      var rot = rotations[i];
+      try {
+        var canvas = await renderRotated(page, 1.3, rot);
+        var cropped = cropTop(canvas, 0.35);
+        var res = await worker.recognize(cropped);
+        var text = (res && res.data && res.data.text) ? res.data.text : '';
+        var score = scoreOcrText(text);
+        if (score > best.score) best = { rot: rot, score: score };
+        canvas.width = 0; canvas.height = 0;
+        cropped.width = 0; cropped.height = 0;
+      } catch (e) { /* deze rotatie negeren, volgende proberen */ }
+    }
+    return best;
+  }
+
+  async function runOCR(pdf, q) {
+    await loadTesseract();
+    var pages = [];
+    var pageCount = Math.min(pdf.numPages, MAX_OCR_PAGES);
+    var worker = await Tesseract.createWorker('nld+eng');
+    try {
+      q.set('rotatie detecteren…', 'busy');
+      var firstPage = await pdf.getPage(1);
+      var rotResult = await detectRotation(firstPage, worker, q);
+      var rotation = rotResult.rot;
+      if (rotation !== 0 && rotResult.score > 0) {
+        q.set('scan gedraaid herkend (' + rotation + '°) — corrigeren…', 'busy');
+      }
+
+      for (var p = 1; p <= pageCount; p++) {
+        q.set('OCR pagina ' + p + '/' + pageCount + (rotation ? ' (' + rotation + '° gecorrigeerd)' : ''), 'busy');
+        var page = (p === 1) ? firstPage : await pdf.getPage(p);
+        var canvas = await renderRotated(page, 2.2, rotation);
+        var res = await worker.recognize(canvas);
+        var pageText = (res && res.data && res.data.text) ? res.data.text : '';
+        var pageOut = [];
+        pageText.split('\n').forEach(function (l) {
+          var t = l.replace(/\s+/g, ' ').trim();
+          if (t) pageOut.push(t);
+        });
+        pages.push(pageOut);
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    } finally {
+      await worker.terminate();
+    }
+    if (pdf.numPages > MAX_OCR_PAGES) {
+      q.set('let op: enkel eerste ' + MAX_OCR_PAGES + ' pagina\'s verwerkt', 'err');
+    }
+    return pages;
+  }
+
+  // Sommige geneesmiddelen (vooral vaccins) vermelden op het attest de
+  // volledige, onleesbaar lange lijst van werkzame stof + hulpstoffen +
+  // adjuvans. Herkenbare gevallen worden vervangen door een korte,
+  // leesbare naam. Volgorde/spelling van de hulpstoffen kan wat variëren
+  // (OCR, mutualiteit), dus wordt getest op een kenmerkend fragment i.p.v.
+  // een exacte match.
+  var BESTANDDEEL_SIMPLIFY = [
+    { test: /respiratoir syncytieel virus/i, label: 'Respiratoir Syncytieel Virus Vaccin' }
+  ];
+
+  function simplifyBestanddeel(s) {
+    for (var i = 0; i < BESTANDDEEL_SIMPLIFY.length; i++) {
+      if (BESTANDDEEL_SIMPLIFY[i].test.test(s)) return BESTANDDEEL_SIMPLIFY[i].label;
+    }
+    return s;
+  }
+
+  // Verzamelt de niet-lege regels na regelnummer idx tot de eerstvolgende
+  // lege regel (of het einde), en voegt ze samen met ", " — voor lijstjes
+  // waarbij elk item op een eigen regel staat i.p.v. één komma-lijst
+  // (bv. LM Plus' "Lijst van de werkzame bestanddelen..." of "...kan
+  // overeenstemmen met volgend(e) geneesmiddel(en):").
+  function collectLinesAfter(idx, lines) {
+    var items = [];
+    for (var i = idx + 1; i < lines.length; i++) {
+      var t = lines[i].trim();
+      if (!t) break;
+      items.push(t);
+    }
+    return items.join(', ');
+  }
+
+  function parseAttest(lines, fullText) {
+    var flags = {};
+    function flag(key) { flags[key] = true; }
+
+    // Naam patiënt (label spelling/spacing differs per mutualiteit: "rechthebbende:", "rechthebbende :" of LM Plus' "patiënt:")
+    var naam = '';    var mNaam = fullText.match(/rechthebbende\s*:?\s*([A-Za-zÀ-ÿ' \-]+?)\s*-\s*Adres/i);
+    if (!mNaam) mNaam = fullText.match(/rechthebbende\s*:?\s*([A-Za-zÀ-ÿ' \-]+?)\s{2,}/i);
+    if (!mNaam) mNaam = fullText.match(/pati[eë]nt\s*:?\s*([A-Za-zÀ-ÿ' \-]+?)\s*(?:Domicilie|Adres\s*:)/i);
+    if (mNaam) naam = mNaam[1].trim();
+    else {
+      // Terugval voor brieven zonder "rechthebbende"-veld (bv. een gewone
+      // akkoordbrief rechtstreeks aan de patiënt gericht): de adresregel
+      // begint met "Dhr." of "Mevr." gevolgd door de volledige naam.
+      var mLine = lines.find(function (l) { return /^(dhr\.|mevr\.)/i.test(l.trim()); });
+      if (mLine) naam = mLine.replace(/^(dhr\.|mevr\.)\s*/i, '').trim();
+      else flag('naam');
+    }
+
+    // Werkzaam bestanddeel — "bestand" is followed directly (no space) by a
+    // gender/plural qualifier that is spelled differently per mutualiteit
+    // (bestandd(e)l(en), bestandde(e)l(en), ...), so match the whole token
+    // rather than its exact spelling.
+    var bestanddeel = '';
+    var mB1 = fullText.match(/bestand\S*\s+(.+?)\s+ingeschreven in (?:de )?paragraaf/i);
+    // Bij een "Lijst van de werkzame bestanddelen aanwezig in de
+    // specialiteiten ingeschreven in paragraaf..."-zin (attesten met een
+    // hele lijst mogelijke stoffen i.p.v. één) vangt mB1 per ongeluk enkel
+    // dat tussenzinnetje op — dan is mB2 (de echte lijst) veel bruikbaarder.
+    if (mB1 && /^aanwezig in de specialiteiten$/i.test(mB1[1].trim())) mB1 = null;
+    var mB2 = fullText.match(/wijze van informatie\.?\s*-\s*([A-Za-zÀ-ÿ,\s\-]+?)\s*Instructies/i);
+    // Sommige LM Plus-attesten ("Formulier III.b") vermelden het bestanddeel
+    // op de voorpagina helemaal niet — enkel verderop als losse lijst, één
+    // stof per regel, na "Lijst van de werkzame bestanddelen aanwezig in de
+    // specialiteiten ingeschreven in ... hoofdstuk IV:".
+    var bestandLijstIdx = -1;
+    for (var bli = 0; bli < lines.length; bli++) {
+      if (/bestanddelen aanwezig/i.test(lines[bli])) {
+        // De koptekst kan over meerdere regels lopen (bv. eindigend op
+        // "...hoofdstuk IV:") — zoek de regel waar ze eindigt, als
+        // startpunt voor de eigenlijke lijst.
+        var blj = bli;
+        while (blj < lines.length - 1 && !/:\s*$/.test(lines[blj])) blj++;
+        bestandLijstIdx = blj;
+        break;
+      }
+    }
+    if (mB1) bestanddeel = mB1[1].trim();
+    else if (mB2) bestanddeel = mB2[1].trim();
+    else if (bestandLijstIdx !== -1) {
+      bestanddeel = collectLinesAfter(bestandLijstIdx, lines);
+      if (!bestanddeel) flag('bestanddeel');
+    } else {
+      // Terugval voor akkoordbrieven die geen medicatie-attest zijn (bv.
+      // een tegemoetkoming voor sondes/materiaal): gebruik het onderwerp
+      // van de brief ("Betreft: ...") als omschrijving.
+      var bi = lines.findIndex(function (l) { return /^betreft\s*:?/i.test(l.trim()); });
+      if (bi !== -1) {
+        var gi = lines.findIndex(function (l, idx) { return idx > bi && /^(geachte|beste)/i.test(l.trim()); });
+        var end = gi === -1 ? Math.min(bi + 3, lines.length) : gi;
+        var subj = lines.slice(bi, end).join(' ').replace(/^betreft\s*:?\s*/i, '').trim();
+        var mSubj = subj.match(/tegemoetkoming\s+(.+?)\s+voor de kost/i);
+        if (mSubj) subj = mSubj[1].trim();
+        if (subj) bestanddeel = subj;
+        else flag('bestanddeel');
+      } else flag('bestanddeel');
+    }
+    bestanddeel = simplifyBestanddeel(bestanddeel);
+
+    // Paragraafnummer (RIZIV-vergoedingscategorie) — staat telkens net na
+    // "...ingeschreven in paragraaf n°", ongeacht mutualiteit of formaat.
+    var paragraaf = '';
+    var mPara = fullText.match(/ingeschreven in (?:de )?paragraaf\s*(?:n[°o]?r?\.?\s*)?([0-9]+)/i);
+    if (mPara) paragraaf = mPara[1].trim();
+    else flag('paragraaf');
+
+    // Merknaam — enkel aanwezig op formulieren met een "Bijkomende informatie"
+    // sectie (o.a. CM), of bij LM Plus als "...kan overeenstemmen met
+    // volgend(e) geneesmiddel(en):" gevolgd door één of meerdere merknamen,
+    // elk op een eigen regel (vandaar via de regels zelf gezocht i.p.v. via
+    // de samengevoegde tekst).
+    var merknaam = '';
+    var mM = fullText.match(/geldig voorschrift,?\s*zijn:?\s*([A-Za-zÀ-ÿ0-9\-\s,\/]+?)\s*De huidige/i);
+    if (mM) merknaam = mM[1].trim();
+    else {
+      var lmIdx = lines.findIndex(function (l) { return /overeenstemmen met volgend\(e\) geneesmiddel/i.test(l); });
+      if (lmIdx !== -1) merknaam = collectLinesAfter(lmIdx, lines);
+      if (!merknaam) flag('merknaam');
+    }
+    // Soms staat de INN zelf herhaald naast het merk in dat lijstje — als
+    // eerste woord (bv. "Etoricoxib, Arcoxia") of als laatste (bv. "Eliquis,
+    // Apixaban") — die redundante herhaling van het bestanddeel wordt eraf
+    // gehaald, anders wordt bv. de doseringslijst niet herkend.
+    if (merknaam && bestanddeel) {
+      var bNormM = normalizeMedName(bestanddeel);
+      var mNormM = normalizeMedName(merknaam);
+      if (mNormM.indexOf(bNormM + ',') === 0) {
+        merknaam = merknaam.slice(bestanddeel.length).replace(/^[,\s]+/, '');
+      } else if (mNormM.length > bNormM.length && mNormM.slice(-(bNormM.length + 2)) === (', ' + bNormM)) {
+        merknaam = merknaam.slice(0, merknaam.length - bestanddeel.length).replace(/[,\s]+$/, '');
+      }
+    }
+    // Methylfenidaat: hetzelfde werkzaam bestanddeel valt naargelang het
+    // paragraafnummer onder een ANDER merk (RIZIV-specialiteitenlijst) —
+    // paragraaf 3130100/3130200/3460000 is Rilatine, maar 6960000 is
+    // Equasym XR (of het generische "Methylfenidaat RX EG") en dus NIET
+    // Rilatine. Enkel de ondubbelzinnige gevallen worden automatisch
+    // ingevuld; bij 6960000 blijft het veld bewust leeg/gemarkeerd.
+    if (!merknaam && paragraaf && /methylf[ei]nidaat|m[ée]thylph[ée]nidate/i.test(bestanddeel)) {
+      var MPH_PARAGRAAF_MERKNAAM = { '3130100': 'Rilatine', '3130200': 'Rilatine', '3460000': 'Rilatine' };
+      if (MPH_PARAGRAAF_MERKNAAM[paragraaf]) {
+        merknaam = MPH_PARAGRAAF_MERKNAAM[paragraaf];
+        delete flags.merknaam;
+      }
+      // paragraaf 6960000: bewust NIET automatisch invullen — dat kan zowel
+      // Equasym XR als een generisch methylfenidaat zijn, nooit Rilatine.
+    }
+
+    // Aantal op attest + dosering — vorm "N x DOSIS eenheid" voor
+    // medicatie-attesten ("1 x 320 mg"; LM Plus schrijft dit als
+    // "1,00 X 3.220,00 mg / 322,00 d", met een extra "/ periode"-deel dat
+    // hier genegeerd wordt — het totaal (3220 mg) is voldoende). Is N
+    // gelijk aan 1, dan voegt "1 x" niets toe (dat staat al apart in
+    // "Berekende verpakkingen") en toont het aantal-veld enkel de
+    // dosering; bij N > 1 blijft de volledige "N x DOSIS"-tekst staan.
+    var aantal = '', dosering = '', verpakkingen = '';
+    var mA = fullText.match(/toegelaten hoeveelheid\s*(?:\([^)]{0,4}\)|\d)?\s*is\s*:?\s*(\d[\d.,]*)\s*(?:\[[^\]]*\]\s*)?x\s*([\d.,]+)\s*([a-zA-Zµ]+)/i);
+    if (mA) {
+      var eenhedenNum = parseEuroNumber(mA[1]);
+      var doseNum = parseEuroNumber(mA[2]);
+      var doseText = (doseNum != null ? formatEuroNumber(doseNum) : mA[2]) + ' ' + mA[3];
+      dosering = doseText;
+      verpakkingen = (eenhedenNum != null && eenhedenNum > 0) ? String(Math.ceil(eenhedenNum)) : '';
+      aantal = (eenhedenNum === 1) ? doseText : (formatEuroNumber(eenhedenNum) + ' x ' + doseText);
+    } else {
+      var mA2 = fullText.match(/voor\s+(\d+\s+[a-zà-ÿ]+(?:\s+per\s+\S+)?)\s*\./i);
+      if (mA2) aantal = mA2[1].trim();
+    }
+    // Staat er geen "toegelaten hoeveelheid" op het attest (en ook geen
+    // andere herkende vorm), dan is er geen maximum vermeld — dat betekent
+    // in de praktijk onbeperkt, dus wordt dat meteen zo ingevuld i.p.v. als
+    // ontbrekend gemarkeerd.
+    if (!aantal) aantal = 'onbeperkt';
+    if (aantal === 'onbeperkt') verpakkingen = '∞';
+    if (!dosering) flag('dosering');
+    if (!verpakkingen) flag('verpakkingen');
+
+    // Attestnummer — puur numeriek (CM), met koppeltekens (Solidaris:
+    // 309-20250515-0007127-28), of als terugval "Onze referentie".
+    var attestnr = '';
+    var mAtt = fullText.match(/[Vv]olgnummer van (?:de )?machtiging\s*:?\s*([0-9][0-9\-]{6,30})/);
+    if (!mAtt) mAtt = fullText.match(/Onze referentie\s*:?\s*([0-9A-Za-z\-\/]{6,40})/i);
+    if (mAtt) attestnr = mAtt[1].trim().replace(/-+$/, '');
+    else flag('attestnr');
+
+    // Begin- en vervaldatum — "vanaf"/"van" (medicatie-attest) of "periode
+    // van" (andere akkoordbrieven), met - / of . als scheidingsteken.
+    var begin = '', eind = '';
+    var mD = fullText.match(/\b(?:vanaf|van)\s+([0-3]?\d[.\-\/][01]?\d[.\-\/]\d{4})\s+tot\s+([0-3]?\d[.\-\/][01]?\d[.\-\/]\d{4})/i);
+    if (!mD) mD = fullText.match(/periode van\s+([0-3]?\d[.\-\/][01]?\d[.\-\/]\d{4})\s+tot\s+([0-3]?\d[.\-\/][01]?\d[.\-\/]\d{4})/i);
+    if (mD) { begin = mD[1]; eind = mD[2]; }
+    else { flag('begin'); flag('eind'); }
+
+    return {
+      naam: naam, bestanddeel: bestanddeel, merknaam: merknaam, dosering: dosering, aantal: aantal,
+      verpakkingen: verpakkingen, paragraaf: paragraaf, attestnr: attestnr, begin: begin, eind: eind, flags: flags
+    };
+  }
+
+  function blankRow(source, flagKeys) {
+    var flags = {};
+    flagKeys.forEach(function (k) { flags[k] = true; });
+    return { naam: '', bestanddeel: '', merknaam: '', dosering: '', aantal: '', verpakkingen: '', notitie: '', paragraaf: '', attestnr: '', begin: '', eind: '', flags: flags, source: source };
+  }
+
+  // Haalt het aantal eenheden vóór de "x" uit een "aantal"-tekst (bv.
+  // "3 x 80 mg" -> "3"). Staat er geen "x" in (de vereenvoudigde weergave
+  // voor het niet-informatieve "1 x ..."), dan gaat het om 1 verpakking.
+  function deriveVerpakkingen(aantalStr) {
+    var s = (aantalStr || '').trim();
+    if (!s) return '';
+    var m = s.match(/^(\d[\d.,]*)\s*x/i);
+    if (m) {
+      var n = parseFloat(m[1].replace(',', '.'));
+      return (!isNaN(n) && n > 0) ? String(Math.ceil(n)) : '';
+    }
+    // Geen "x eenheid": als het duidelijk geen medicatiedosis is (bv. "5
+    // sondes per dag" van een akkoordbrief), is dit niet gelijk aan 1 verpakking.
+    if (/\bper\b/i.test(s)) return '';
+    return '1';
+  }
+
+  // Geeft het eerste getal uit een tekst terug (bv. "53 mg" -> 53, "0,5 mg" -> 0.5,
+  // "3.220,00 mg" -> 3220) — via parseEuroNumber voor de Europese duizendtal-notatie.
+  function parseLeadingNumber(str) {
+    var m = (str || '').match(/(\d[\d.,]*)/);
+    if (!m) return null;
+    return parseEuroNumber(m[1]);
+  }
+
+  // Bepaalt het aantal verpakkingen voor een rij. Op het attest staat een
+  // TOTALE toegelaten hoeveelheid over de hele periode — geen aantal
+  // verpakkingen. Om dat om te zetten is de werkelijke inhoud per
+  // verpakking nodig (uit PACKAGE_CONTENT, gebaseerd op de RIZIV-
+  // specialiteitenlijst), niet zomaar het getal vóór de "x" op het attest
+  // (dat klopt toevallig bij een aantal vaccins met 1 flacon = 1 volledige
+  // dosis, maar niet bij chronische behandelingen verspreid over meerdere
+  // verpakkingen). Bij tabletten/capsules zit er bovendien meer dan één
+  // eenheid per doos (UNITS_PER_BOX) — "totaal ÷ dosering" geeft dan enkel
+  // het aantal TABLETTEN, dat moet nog gedeeld worden door de doosgrootte
+  // om het aantal DOZEN te krijgen.
+  function boxSizeFor(mKey, dosering) {
+    var b = UNITS_PER_BOX[mKey];
+    if (!b) return null;
+    return (typeof b === 'object') ? (b[dosering] || null) : b;
+  }
+
+  // Wat te noemen als er een doosgrootte van toepassing is (tabletten,
+  // spuiten, pennen, ...) — enkel gebruikt om het totaal aantal eenheden
+  // tussen haakjes te tonen naast het aantal dozen.
+  var UNIT_NOUN = {
+    'nilemdo': 'tabletten', 'forxiga': 'tabletten', 'jardiance': 'tabletten',
+    'rilatine': 'tabletten', 'rinvoq': 'tabletten', 'rybelsus': 'tabletten',
+    'nustendi': 'tabletten', 'repatha': 'spuiten', 'orgovyx': 'tabletten', 'arcoxia': 'tabletten',
+    'veltassa': 'sachets'
+  };
+
+  function formatVerpakkingen(boxCount, eenheden, mKey) {
+    var n = Math.ceil(eenheden);
+    var noun = UNIT_NOUN[mKey] || 'eenheden';
+    return boxCount + ' (' + n + ' ' + noun + ')';
+  }
+
+  function computeVerpakkingenForRow(r) {
+    // Let op: hier specifiek op "onbeperkt" testen, NIET via isDefiniteValue
+    // (die ook vaste doseringslabels herkent) — anders zou bv. Metvix'
+    // aantal "320 mg" hier per ongeluk als "onbeperkt" gezien worden, want
+    // dat is toevallig ook Metvix' eigen vaste doseringswaarde.
+    if (normalizeMedName(r.aantal) === 'onbeperkt') return '∞';
+    var mKey = normalizeMedName(r.merknaam);
+    var totaal = parseLeadingNumber(r.aantal);
+
+    if (DOSAGE_OPTIONS[mKey]) {
+      var perUnit = (PACKAGE_CONTENT[mKey] || {})[r.dosering];
+      if (!totaal || !perUnit) return '';
+      var eenheden = totaal / perUnit;
+      var boxSize = boxSizeFor(mKey, r.dosering);
+      if (!boxSize) return String(Math.ceil(eenheden));
+      return formatVerpakkingen(Math.ceil(eenheden / boxSize), eenheden, mKey);
+    }
+    if (FIXED_PACKAGE_CONTENT[mKey]) {
+      // "Dosering" wordt voor deze rij hieronder al overschreven met de
+      // echte, vaste verpakkingsinhoud — reken daarmee, met de vaste
+      // waarde enkel als terugval (bv. als het veld leeg gemaakt werd).
+      var perUnitFixed = parseLeadingNumber(r.dosering) || FIXED_PACKAGE_CONTENT[mKey];
+      if (!totaal || !perUnitFixed) return '';
+      var eenhedenFixed = totaal / perUnitFixed;
+      var boxSizeFixed = boxSizeFor(mKey, r.dosering);
+      if (!boxSizeFixed) return String(Math.ceil(eenhedenFixed));
+      return formatVerpakkingen(Math.ceil(eenhedenFixed / boxSizeFixed), eenhedenFixed, mKey);
+    }
+    return deriveVerpakkingen(r.aantal);
+  }
+
+  // --- Geleerde koppelingen tussen geneesmiddelen (bestanddeel <-> merknaam/aantal) ---
+  // Blijft bewaard in de browser van deze gebruiker (localStorage), nooit
+  // gedeeld of verstuurd. Zo hoeft een eenmaal manueel ingevulde merknaam,
+  // bestanddeel of aantal niet telkens opnieuw ingetypt te worden zodra
+  // hetzelfde geneesmiddel in een volgend attest opduikt.
+  var MED_MEM_KEY = 'attesten-tool-medicatie-koppelingen-v1';
+  var medMemory = loadMedMemory();
+
+  function normalizeMedName(s) {
+    return (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  // Vertaalt een getal zoals het op een attest kan staan naar een gewoon
+  // JS-getal — CM/Solidaris schrijven "3220", LM Plus schrijft "3.220,00"
+  // (punt als duizendtal, komma als decimaal). Bij twee scheidingstekens
+  // geldt het laatste teken als decimaalteken.
+  function parseEuroNumber(numStr) {
+    var s = (numStr || '').trim();
+    if (!s) return null;
+    var hasDot = s.indexOf('.') !== -1;
+    var hasComma = s.indexOf(',') !== -1;
+    if (hasDot && hasComma) {
+      if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+        s = s.replace(/\./g, '').replace(',', '.');
+      } else {
+        s = s.replace(/,/g, '');
+      }
+    } else if (hasComma) {
+      s = s.replace(',', '.');
+    }
+    var n = parseFloat(s);
+    return isNaN(n) ? null : n;
+  }
+
+  // Geheel getal zonder overbodige decimalen; bij een echt fractioneel
+  // getal met komma (Belgische conventie), consistent met de rest van de tool.
+  function formatEuroNumber(n) {
+    if (Math.abs(n - Math.round(n)) < 1e-9) return String(Math.round(n));
+    return String(n).replace('.', ',');
+  }
+
+  // Een vaste, bewust ingevulde waarde (bv. "onbeperkt" bij een attest zonder
+  // maximum, of een vaste verpakkingsinhoud uit FIXED_DOSE_LABEL) is geen
+  // onzekere gok — daarvoor volstaat een korte melding "ingevuld" i.p.v. de
+  // uitgebreidere "...controleer"-tekst.
+  function isDefiniteValue(v) {
+    var nv = normalizeMedName(v);
+    if (nv === 'onbeperkt') return true;
+    for (var k in FIXED_DOSE_LABEL) {
+      if (normalizeMedName(FIXED_DOSE_LABEL[k]) === nv) return true;
+    }
+    return false;
+  }
+
+  function loadMedMemory() {
+    try {
+      var raw = localStorage.getItem(MED_MEM_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.byBestanddeel && parsed.byMerknaam) return parsed;
+      }
+    } catch (e) { /* privénavigatie of opslag niet beschikbaar: gewoon leeg beginnen */ }
+    return { byBestanddeel: {}, byMerknaam: {} };
+  }
+
+  function saveMedMemory() {
+    try {
+      localStorage.setItem(MED_MEM_KEY, JSON.stringify(medMemory));
+    } catch (e) { /* opslag niet beschikbaar: koppeling geldt enkel voor deze sessie */ }
+    scheduleServerSave();
+  }
+
+  // ===== Module-koppeling met het organisatieprogramma =====
+  // Enkel het geleerde geheugen (geneesmiddel-koppelingen) wordt op de server
+  // bewaard. De PDF's en de uitgelezen patiëntgegevens blijven in de browser.
+  var API_URL = '/api/attestenuitlezen';
+  var LOGIN_URL = '/api/login';          // zelfde login als de andere modules
+  var TOKEN_KEY = 'magistraal-token';    // gedeeld met de andere modules (één keer aanmelden volstaat)
+  var NAME_KEY = 'magistraal-apotheeknaam';
+  var MEM_RECORD_ID = 'koppelingen';
+  var serverRecordExists = false, saveTimer = null;
+  var syncEl = document.getElementById('syncState');
+  function setSync(t){ if (syncEl) syncEl.textContent = t; }
+  function getToken(){ try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function apiFetch(path, opts){
+    opts = opts || {}; opts.headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {}, {Authorization:'Bearer ' + getToken()});
+    return fetch(path, opts).then(function(res){
+      if (res.status === 401) { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} showLogin(); throw new Error('401'); }
+      if (!res.ok) throw new Error(String(res.status));
+      return res.status === 204 ? null : res.json();
+    });
+  }
+  function showLogin(){ document.getElementById('loginOverlay').classList.add('show'); }
+  function mergeMem(server){
+    if (!server || !server.byBestanddeel) return;
+    ['byBestanddeel','byMerknaam'].forEach(function(k){
+      Object.keys(server[k] || {}).forEach(function(key){
+        medMemory[k][key] = Object.assign({}, server[k][key], medMemory[k][key] || {});
+      });
+    });
+    try { localStorage.setItem(MED_MEM_KEY, JSON.stringify(medMemory)); } catch (e) {}
+  }
+  function loadFromServer(){
+    if (!getToken()) { showLogin(); return; }
+    apiFetch(API_URL).then(function(list){
+      var rec = (Array.isArray(list) ? list : []).filter(function(x){ return x.id === MEM_RECORD_ID; })[0];
+      serverRecordExists = !!rec;
+      if (rec) mergeMem(rec);
+      setSync('Geheugen gesynchroniseerd met de server.');
+    }).catch(function(e){ if (e.message !== '401') setSync('Server niet bereikbaar — geheugen enkel lokaal.'); });
+  }
+  function scheduleServerSave(){
+    if (!getToken()) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function(){
+      var body = JSON.stringify({ id: MEM_RECORD_ID, byBestanddeel: medMemory.byBestanddeel, byMerknaam: medMemory.byMerknaam });
+      var p = serverRecordExists
+        ? apiFetch(API_URL + '?id=' + encodeURIComponent(MEM_RECORD_ID), { method: 'PUT', body: body })
+        : apiFetch(API_URL, { method: 'POST', body: body });
+      p.then(function(){ serverRecordExists = true; setSync('Geheugen opgeslagen op de server.'); })
+       .catch(function(e){ if (e.message !== '401') setSync('Opslaan op de server mislukt — blijft lokaal bewaard.'); });
+    }, 800);
+  }
+  document.getElementById('loginForm').addEventListener('submit', function(ev){
+    ev.preventDefault();
+    var err = document.getElementById('loginErr'); err.textContent = '';
+    fetch(LOGIN_URL, { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ apotheeknaam: document.getElementById('loginApotheek').value.trim(), code: document.getElementById('loginPin').value }) })
+      .then(function(r){ return r.json().then(function(d){ if (!r.ok) throw new Error(d && d.error ? d.error : 'login'); return d; }); })
+      .then(function(d){
+        try { localStorage.setItem(TOKEN_KEY, d.token); localStorage.setItem(NAME_KEY, d.apotheeknaam || document.getElementById('loginApotheek').value.trim()); } catch (e) {}
+        document.getElementById('loginOverlay').classList.remove('show');
+        loadFromServer();
+      }).catch(function(e){ err.textContent = (e && e.message && e.message !== 'login') ? e.message : 'Aanmelden mislukt. Controleer apotheek en pincode.'; });
+  });
+  loadFromServer();
+
+  function rememberMedication(r) {
+    var bKey = normalizeMedName(r.bestanddeel);
+    var mKey = normalizeMedName(r.merknaam);
+    var changed = false;
+    if (bKey) {
+      var prevB = medMemory.byBestanddeel[bKey] || {};
+      var nextB = {
+        merknaam: r.merknaam || prevB.merknaam || '',
+        dosering: r.dosering || prevB.dosering || '',
+        aantal: r.aantal || prevB.aantal || '',
+        notitie: r.notitie || prevB.notitie || ''
+      };
+      if (nextB.merknaam !== prevB.merknaam || nextB.dosering !== prevB.dosering || nextB.aantal !== prevB.aantal || nextB.notitie !== prevB.notitie) changed = true;
+      medMemory.byBestanddeel[bKey] = nextB;
+    }
+    if (mKey) {
+      var prevM = medMemory.byMerknaam[mKey] || {};
+      var nextM = {
+        bestanddeel: r.bestanddeel || prevM.bestanddeel || '',
+        dosering: r.dosering || prevM.dosering || '',
+        aantal: r.aantal || prevM.aantal || '',
+        notitie: r.notitie || prevM.notitie || ''
+      };
+      if (nextM.bestanddeel !== prevM.bestanddeel || nextM.dosering !== prevM.dosering || nextM.aantal !== prevM.aantal || nextM.notitie !== prevM.notitie) changed = true;
+      medMemory.byMerknaam[mKey] = nextM;
+    }
+    if (changed) saveMedMemory();
+  }
+
+  function applyMedicationMemory(r) {
+    r.learned = r.learned || {};
+    var bKey = normalizeMedName(r.bestanddeel);
+    var mKey = normalizeMedName(r.merknaam);
+    if (bKey && medMemory.byBestanddeel[bKey]) {
+      var infoB = medMemory.byBestanddeel[bKey];
+      if (!r.merknaam && infoB.merknaam) {
+        r.merknaam = infoB.merknaam; if (r.flags) delete r.flags.merknaam; r.learned.merknaam = true;
+      }
+      if (!r.dosering && infoB.dosering) {
+        r.dosering = infoB.dosering; if (r.flags) delete r.flags.dosering; r.learned.dosering = true;
+      }
+      if (!r.aantal && infoB.aantal) {
+        r.aantal = infoB.aantal; if (r.flags) delete r.flags.aantal; r.learned.aantal = true;
+        if (!r.verpakkingen) { r.verpakkingen = computeVerpakkingenForRow(r); if (r.verpakkingen && r.flags) delete r.flags.verpakkingen; }
+      }
+      if (!r.notitie && infoB.notitie) {
+        r.notitie = infoB.notitie; r.learned.notitie = true;
+      }
+    }
+    if (mKey && medMemory.byMerknaam[mKey]) {
+      var infoM = medMemory.byMerknaam[mKey];
+      if (!r.bestanddeel && infoM.bestanddeel) {
+        r.bestanddeel = infoM.bestanddeel; if (r.flags) delete r.flags.bestanddeel; r.learned.bestanddeel = true;
+      }
+      if (!r.dosering && infoM.dosering) {
+        r.dosering = infoM.dosering; if (r.flags) delete r.flags.dosering; r.learned.dosering = true;
+      }
+      if (!r.aantal && infoM.aantal) {
+        r.aantal = infoM.aantal; if (r.flags) delete r.flags.aantal; r.learned.aantal = true;
+        if (!r.verpakkingen) { r.verpakkingen = computeVerpakkingenForRow(r); if (r.verpakkingen && r.flags) delete r.flags.verpakkingen; }
+      }
+      if (!r.notitie && infoM.notitie) {
+        r.notitie = infoM.notitie; r.learned.notitie = true;
+      }
+    }
+  }
+
+  // --- Zoeken en sorteren ---
+  var searchText = '';
+  var sortState = { key: null, dir: 1 };
+
+  function parseDateForSort(str) {
+    var m = (str || '').match(/(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4})/);
+    if (!m) return null;
+    var t = new Date(parseInt(m[3], 10), parseInt(m[2], 10) - 1, parseInt(m[1], 10)).getTime();
+    return isNaN(t) ? null : t;
+  }
+
+  function compareRows(a, b, key) {
+    if (key === 'eind' || key === 'begin') {
+      var da = parseDateForSort(a[key]);
+      var db = parseDateForSort(b[key]);
+      if (da === null && db === null) return 0;
+      if (da === null) return 1;   // lege datums onderaan
+      if (db === null) return -1;
+      return da - db;
+    }
+    var va = (a[key] || '').toLowerCase();
+    var vb = (b[key] || '').toLowerCase();
+    if (!va && !vb) return 0;
+    if (!va) return 1;             // lege waarden onderaan
+    if (!vb) return -1;
+    return va.localeCompare(vb, 'nl');
+  }
+
+  function getVisibleRows() {
+    var visible = rows;
+    if (searchText) {
+      visible = visible.filter(function (r) {
+        return (r.naam || '').toLowerCase().indexOf(searchText) !== -1 ||
+               (r.merknaam || '').toLowerCase().indexOf(searchText) !== -1;
+      });
+    }
+    if (sortState.key) {
+      visible = visible.slice().sort(function (a, b) {
+        return sortState.dir * compareRows(a, b, sortState.key);
+      });
+    }
+    return visible;
+  }
+
+  function updateSortArrows() {
+    document.querySelectorAll('th.sortable').forEach(function (th) {
+      var arrow = th.querySelector('.sort-arrow');
+      if (th.dataset.sort === sortState.key) {
+        arrow.textContent = sortState.dir === 1 ? '▲' : '▼';
+      } else {
+        arrow.textContent = '';
+      }
+    });
+  }
+
+  document.querySelectorAll('th.sortable').forEach(function (th) {
+    th.addEventListener('click', function () {
+      var key = th.dataset.sort;
+      if (sortState.key === key) {
+        sortState.dir = -sortState.dir;
+      } else {
+        sortState.key = key;
+        sortState.dir = 1;
+      }
+      updateSortArrows();
+      renderRows();
+    });
+  });
+
+  searchBox.addEventListener('input', function () {
+    searchText = searchBox.value.trim().toLowerCase();
+    renderRows();
+  });
+
+  var resultTableEl = document.getElementById('resultTable');
+  toggleExtraColsBtn.addEventListener('click', function () {
+    var showing = resultTableEl.classList.toggle('show-extra');
+    toggleExtraColsBtn.textContent = showing ? 'Paragraaf & attestnummer verbergen' : 'Paragraaf & attestnummer tonen';
+  });
+
+  function addRow(data) {
+    data.id = 'r' + (++rid);
+    applyMedicationMemory(data);
+    rememberMedication(data);
+    rows.push(data);
+    renderRows();
+  }
+
+  function renderRows() {
+    var visible = getVisibleRows();
+    resultBody.innerHTML = '';
+
+    if (!rows.length) {
+      emptyState.style.display = 'block';
+      emptyState.textContent = 'Nog geen attesten verwerkt.';
+    } else if (!visible.length) {
+      emptyState.style.display = 'block';
+      emptyState.textContent = 'Geen attesten gevonden voor "' + searchBox.value.trim() + '".';
+    } else {
+      emptyState.style.display = 'none';
+    }
+
+    searchCountEl.textContent = searchText ? (visible.length + ' van ' + rows.length + ' attesten') : '';
+
+    visible.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.dataset.id = r.id;
+
+      tr.appendChild(cell(r, 'naam', false));
+      tr.appendChild(cell(r, 'bestanddeel', false));
+      tr.appendChild(cell(r, 'merknaam', false));
+      tr.appendChild(doseringCell(r));
+      tr.appendChild(cell(r, 'aantal', true));
+      tr.appendChild(cell(r, 'verpakkingen', true));
+      tr.appendChild(cell(r, 'notitie', false));
+      var paragraafTd = cell(r, 'paragraaf', true);
+      paragraafTd.classList.add('collapsible-col');
+      tr.appendChild(paragraafTd);
+      var attestnrTd = cell(r, 'attestnr', true);
+      attestnrTd.classList.add('collapsible-col');
+      tr.appendChild(attestnrTd);
+      tr.appendChild(cell(r, 'begin', true));
+      tr.appendChild(cell(r, 'eind', true));
+
+      var tdDel = document.createElement('td');
+      var btn = document.createElement('button');
+      btn.className = 'del-btn';
+      btn.title = 'Rij verwijderen';
+      btn.textContent = '\u00d7';
+      btn.addEventListener('click', function () {
+        rows = rows.filter(function (x) { return x.id !== r.id; });
+        renderRows();
+      });
+      tdDel.appendChild(btn);
+      tr.appendChild(tdDel);
+
+      resultBody.appendChild(tr);
+    });
+    updateActionState();
+  }
+
+  // Voor sommige merknamen zijn de mogelijke doseringen vastgelegd —
+  // dan krijgt de doseringcel een keuzelijst in plaats van vrije tekst.
+  // Sleutels zijn genormaliseerde merknamen (kleine letters).
+  var DOSAGE_OPTIONS = {
+    'ozempic': ['0,25 mg', '0,5 mg', '1 mg'],
+    'jardiance': ['10 mg', '25 mg'],
+    'shingrix': ['50 µg'],
+    'dupixent': ['200 mg', '300 mg'],
+    'rilatine': ['10 mg (tablet)', '20 mg (MR capsule)', '30 mg (MR capsule)'],
+    'rinvoq': ['15 mg', '30 mg', '45 mg'],
+    'rybelsus': ['1,5 mg', '3 mg', '4 mg', '7 mg', '9 mg', '14 mg'],
+    'mounjaro': ['2,5 mg', '5 mg', '7,5 mg', '10 mg'],
+    'arcoxia': ['30 mg', '60 mg', '90 mg'],
+    'trulicity': ['0,75 mg', '1,5 mg'],
+    'veltassa': ['8,4 g', '16,8 g']
+  };
+
+  // Werkelijke inhoud per verpakking (pen/tablet/spuit/flacon), in dezelfde
+  // eenheid als de dosering hierboven — gebaseerd op de RIZIV-
+  // specialiteitenlijst (PACKING). Dit is NIET altijd gelijk aan de
+  // toedieningsdosis: bv. een Ozempic-pen van "1 mg" bevat 4 wekelijkse
+  // dosissen van 1 mg = 4 mg totale inhoud per pen; een Mounjaro-pen van
+  // "2,5 mg/dosis" bevat op dezelfde manier 4 wekelijkse dosissen = 10 mg.
+  var PACKAGE_CONTENT = {
+    'ozempic': { '0,25 mg': 1, '0,5 mg': 2, '1 mg': 4 },
+    'jardiance': { '10 mg': 10, '25 mg': 25 },
+    'shingrix': { '50 µg': 50 },
+    'dupixent': { '200 mg': 200, '300 mg': 300 },
+    'rilatine': { '10 mg (tablet)': 10, '20 mg (MR capsule)': 20, '30 mg (MR capsule)': 30 },
+    'rinvoq': { '15 mg': 15, '30 mg': 30, '45 mg': 45 },
+    'rybelsus': { '1,5 mg': 1.5, '3 mg': 3, '4 mg': 4, '7 mg': 7, '9 mg': 9, '14 mg': 14 },
+    'mounjaro': { '2,5 mg': 10, '5 mg': 20, '7,5 mg': 30, '10 mg': 40 },
+    'arcoxia': { '30 mg': 30, '60 mg': 60, '90 mg': 90 },
+    'trulicity': { '0,75 mg': 0.75, '1,5 mg': 1.5 },
+    'veltassa': { '8,4 g': 8.4, '16,8 g': 16.8 }
+  };
+
+  // Geneesmiddelen met maar één courante sterkte: geen keuzelijst nodig,
+  // wel dezelfde omrekening (totaal op attest ÷ inhoud per verpakking).
+  var FIXED_PACKAGE_CONTENT = {
+    'arexvy': 120,     // µg per flacon
+    'fasenra': 30,     // mg per voorgevulde pen/spuit
+    'nilemdo': 180,    // mg per tablet
+    'metvix': 320,     // mg per tube
+    'repatha': 140,    // mg per voorgevulde pen
+    'taltz': 80,       // mg per voorgevulde pen/spuit
+    'forxiga': 10,     // mg per tablet
+    'cimzia': 200,     // mg per voorgevulde pen/spuit
+    'nustendi': 190,   // mg per tablet (180 mg bempedoïnezuur + 10 mg ezetimibe samen)
+    'orgovyx': 120     // mg per tablet
+  };
+  // Weergavetekst voor diezelfde vaste verpakkingsinhoud (eenheid kan mg of
+  // µg zijn, vandaar apart van het kale getal hierboven).
+  var FIXED_DOSE_LABEL = {
+    'arexvy': '120 µg',
+    'fasenra': '30 mg',
+    'nilemdo': '180 mg',
+    'metvix': '320 mg',
+    'repatha': '140 mg',
+    'taltz': '80 mg',
+    'forxiga': '10 mg',
+    'cimzia': '200 mg',
+    'nustendi': '190 mg',
+    'orgovyx': '120 mg'
+  };
+
+  // Aantal tabletten/capsules per doos, voor geneesmiddelen in tabletvorm
+  // (RIZIV-specialiteitenlijst) — "Berekende verpakkingen" deelt hier dus
+  // twee keer: eerst totaal ÷ dosering = aantal tabletten, dan dat weer ÷
+  // deze doosgrootte = aantal dozen. Bij een merknaam met een sleutel per
+  // dosering (zoals bij een keuzelijst) hoort de doosgrootte bij die
+  // specifieke sterkte; bij Nilemdo/Forxiga is er maar één getal nodig.
+  // Van Jardiance en Forxiga bestaan ook kleinere dozen (30 resp. 28
+  // tabletten) — hier is de grootste/gangbare doos als standaard gekozen;
+  // pas de doseringcel gerust manueel aan als een andere doosgrootte gebruikt wordt.
+  var UNITS_PER_BOX = {
+    'nilemdo': 98,
+    'forxiga': 98,
+    'jardiance': { '10 mg': 100, '25 mg': 100 },
+    'rilatine': { '10 mg (tablet)': 20, '20 mg (MR capsule)': 30, '30 mg (MR capsule)': 30 },
+    'rinvoq': { '15 mg': 98, '30 mg': 98, '45 mg': 28 },
+    'rybelsus': 30,
+    'nustendi': 98,
+    'repatha': 6,
+    'orgovyx': 30,
+    'arcoxia': 98,
+    'veltassa': 30
+  };
+
+  function doseringCell(r) {
+    var mKey = normalizeMedName(r.merknaam);
+    var options = DOSAGE_OPTIONS[mKey];
+
+    // Aantal verpakkingen hoort bij ELK geneesmiddel herberekend te worden
+    // (ook zonder keuzelijst, bv. Fasenra/Nilemdo/Repatha met een vaste
+    // sterkte) — dus dit gebeurt hier, vóór de eventuele early return, en
+    // dus nog vóórdat de "Berekende verpakkingen"-cel verderop in dezelfde
+    // rij wordt aangemaakt (die leest r.verpakkingen dan vers uit).
+    if (!options) {
+      if (FIXED_DOSE_LABEL[mKey]) {
+        // "Dosering" toonde hier tot nu toe nog gewoon het van het attest
+        // geplukte TOTAAL (bv. "3360 mg" bij Repatha) — dat is geen
+        // dosering maar de teller van de berekening. Toon in plaats
+        // daarvan de echte, vaste inhoud per verpakking.
+        r.dosering = FIXED_DOSE_LABEL[mKey];
+        if (r.flags) delete r.flags.dosering;
+        r.learned = r.learned || {};
+        r.learned.dosering = true;
+      }
+      r.verpakkingen = computeVerpakkingenForRow(r);
+      if (r.flags) { if (r.verpakkingen) delete r.flags.verpakkingen; else r.flags.verpakkingen = true; }
+      return cell(r, 'dosering', true);
+    }
+
+    // Voor deze geneesmiddelen is de tekst die van het attest gehaald werd
+    // ("toegelaten hoeveelheid") een TOTAAL over de hele periode, geen
+    // echte doseringssterkte (bv. Ozempic: "53 mg" is geen bestaande
+    // pen-sterkte). Komt die waarde niet voor in de vaste lijst, dan is ze
+    // dus niet bruikbaar als dosering en wordt ze niet overgenomen.
+    if (r.dosering && options.indexOf(r.dosering) === -1) {
+      r.dosering = '';
+    }
+    // Aantal verpakkingen meteen mee herberekenen (data-only op dit moment —
+    // de "Berekende verpakkingen"-cel wordt pas hierna in dezelfde rij
+    // aangemaakt en leest r.verpakkingen dan vers uit).
+    r.verpakkingen = computeVerpakkingenForRow(r);
+    if (r.flags) { if (r.verpakkingen) delete r.flags.verpakkingen; else r.flags.verpakkingen = true; }
+
+    var td = document.createElement('td');
+    td.id = 'cell-dosering-' + r.id;
+    td.className = 'mono';
+    // Een ingevulde keuzelijst-waarde is altijd een bewuste, eenduidige
+    // keuze (getypt noch geraden) — dus gewoon kort "ingevuld", net als bij
+    // "onbeperkt"; leeg blijft gewoon gemarkeerd als nog te kiezen.
+    if (!r.dosering) {
+      td.className += ' flagged';
+      if (r.flags) r.flags.dosering = true;
+    } else {
+      td.className += ' learned learned-short';
+    }
+
+    var select = document.createElement('select');
+    select.className = 'dose-select';
+
+    var placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '— kies —';
+    select.appendChild(placeholder);
+
+    options.forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt;
+      o.textContent = opt;
+      select.appendChild(o);
+    });
+
+    select.value = r.dosering || '';
+
+    select.addEventListener('change', function () {
+      r.dosering = select.value;
+      if (r.flags) { if (r.dosering) delete r.flags.dosering; else r.flags.dosering = true; }
+      if (r.learned) delete r.learned.dosering;
+      td.classList.remove('flagged', 'learned', 'learned-short');
+      td.classList.add(r.dosering ? 'learned' : 'flagged');
+      if (r.dosering) td.classList.add('learned-short');
+
+      r.verpakkingen = computeVerpakkingenForRow(r);
+      if (r.flags) { if (r.verpakkingen) delete r.flags.verpakkingen; else r.flags.verpakkingen = true; }
+      var verpTd = document.getElementById('cell-verpakkingen-' + r.id);
+      if (verpTd) {
+        verpTd.textContent = r.verpakkingen || '';
+        verpTd.classList.toggle('flagged', !r.verpakkingen);
+      }
+
+      rememberMedication(r);
+    });
+
+    td.appendChild(select);
+    return td;
+  }
+
+  var COLLAPSIBLE_KEYS = { bestanddeel: true, merknaam: true };
+  var COLLAPSE_THRESHOLD = 90;
+
+  function cell(r, key, mono) {
+    var td = document.createElement('td');
+    td.id = 'cell-' + key + '-' + r.id;
+    td.contentEditable = 'false';
+    td.spellcheck = false;
+    td.title = 'Dubbelklik om te bewerken';
+    if (mono) td.className = 'mono';
+    if (r.flags && r.flags[key] && !r[key]) {
+      td.className = (td.className ? td.className + ' ' : '') + 'flagged';
+    } else if (r.learned && r.learned[key]) {
+      td.className = (td.className ? td.className + ' ' : '') + 'learned' + (isDefiniteValue(r[key]) ? ' learned-short' : '');
+    }
+
+    var text = r[key] || '';
+    var longList = COLLAPSIBLE_KEYS[key] && text.length > COLLAPSE_THRESHOLD;
+    if (longList) {
+      td.classList.add('collapsible');
+      var valueSpan = document.createElement('span');
+      valueSpan.className = 'cell-value collapsed';
+      valueSpan.textContent = text;
+      var hint = document.createElement('span');
+      hint.className = 'collapse-hint';
+      hint.textContent = 'volledige lijst tonen (' + text.split(',').length + ' items)';
+      hint.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var isCollapsed = valueSpan.classList.toggle('collapsed');
+        hint.textContent = isCollapsed ? 'volledige lijst tonen (' + text.split(',').length + ' items)' : 'inklappen';
+      });
+      td.appendChild(valueSpan);
+      td.appendChild(hint);
+    } else {
+      td.textContent = text;
+    }
+
+    td.addEventListener('dblclick', function () {
+      if (longList) {
+        // Vóór het bewerken altijd de volledige, platte tekst tonen —
+        // anders zie je niet wat je precies aanpast.
+        td.textContent = r[key] || '';
+      }
+      td.contentEditable = 'true';
+      td.focus();
+      var range = document.createRange();
+      range.selectNodeContents(td);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    });
+    td.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        td.blur();
+      }
+    });
+
+    td.addEventListener('input', function () {
+      r[key] = td.textContent.trim();
+      if (r[key] && td.classList.contains('flagged')) {
+        td.classList.remove('flagged');
+        if (r.flags) delete r.flags[key];
+      }
+      if (r.learned && r.learned[key]) {
+        // gebruiker paste de automatisch aangevulde waarde zelf aan
+        delete r.learned[key];
+        td.classList.remove('learned', 'learned-short');
+      }
+      if (key === 'aantal') {
+        r.verpakkingen = computeVerpakkingenForRow(r);
+        var verpTd = document.getElementById('cell-verpakkingen-' + r.id);
+        if (verpTd) {
+          verpTd.textContent = r.verpakkingen || '';
+          verpTd.classList.toggle('flagged', !r.verpakkingen);
+          verpTd.classList.remove('learned');
+        }
+        if (r.flags) { if (r.verpakkingen) delete r.flags.verpakkingen; else r.flags.verpakkingen = true; }
+      }
+    });
+    td.addEventListener('blur', function () {
+      td.contentEditable = 'false';
+    });
+    if (key === 'bestanddeel' || key === 'merknaam' || key === 'dosering' || key === 'aantal' || key === 'notitie') {
+      td.addEventListener('blur', function () {
+        if (key === 'bestanddeel') {
+          r.bestanddeel = simplifyBestanddeel(r.bestanddeel);
+        }
+        // Pas bij het verlaten van het veld onthouden (niet per toetsaanslag,
+        // anders belandt elke tussentijdse tekst ("t", "te", "tes", ...) apart
+        // in het geheugen) en meteen kijken of een ander leeg veld van deze
+        // rij nu aangevuld kan worden vanuit een eerder onthouden koppeling.
+        rememberMedication(r);
+        var before = { bestanddeel: r.bestanddeel, merknaam: r.merknaam, aantal: r.aantal };
+        applyMedicationMemory(r);
+        // Bij een gewijzigde merknaam ook herrenderen als er niets uit het
+        // geheugen kwam: de doseringcel moet dan mogelijk omschakelen naar
+        // (of weg van) een keuzelijst voor deze merknaam.
+        if (key === 'bestanddeel' || key === 'merknaam' || r.bestanddeel !== before.bestanddeel || r.merknaam !== before.merknaam || r.aantal !== before.aantal) {
+          renderRows();
+        }
+      });
+    }
+    return td;
+  }
+
+  function updateActionState() {
+    var has = rows.length > 0;
+    exportXlsxBtn.disabled = !has;
+    exportCsvBtn.disabled = !has;
+    rowCountEl.textContent = has ? (rows.length + (rows.length === 1 ? ' attest' : ' attesten')) : '';
+  }
+
+  clearMemoryBtn.addEventListener('click', function () {
+    if (!confirm('Alle geleerde koppelingen tussen geneesmiddelen wissen? Dit kan niet ongedaan gemaakt worden.')) return;
+    medMemory = { byBestanddeel: {}, byMerknaam: {} };
+    saveMedMemory();
+    alert('Geleerde koppelingen gewist.');
+  });
+
+  addRowBtn.addEventListener('click', function () {
+    addRow({ naam: '', bestanddeel: '', merknaam: '', dosering: '', aantal: '', verpakkingen: '', notitie: '', paragraaf: '', attestnr: '', begin: '', eind: '', flags: {}, source: 'manueel' });
+  });
+
+  // Voorbeelddata: alles wat deze tool tot nu toe uit eerder aangeleverde
+  // attesten haalde (CM, een scanbatch via OCR, en Solidaris), als voorbeeld
+  // van hoe een resultaat eruitziet.
+  var EXAMPLE_DATA = [
+    { naam:'Ronse Jean-Paul', bestanddeel:'Respiratoir Syncytieel Virus Vaccin', merknaam:'Arexvy', dosering:'120 ug', aantal:'120 ug', paragraaf:'13470000', attestnr:'1200003330038021850', begin:'08-07-2026', eind:'07-07-2027', flags:{}, source:'CM attest' },
+    { naam:'Vande Cappelle Luc', bestanddeel:'Semaglutide', merknaam:'Ozempic', dosering:'53 mg', aantal:'53 mg', paragraaf:'9680000', attestnr:'1200003299122821848', begin:'12-03-2026', eind:'11-03-2027', flags:{}, source:'CM attest' },
+    { naam:'Parmentier Guido', bestanddeel:'Empagliflozine', merknaam:'Jardiance', dosering:'', aantal:'onbeperkt', paragraaf:'11950000', attestnr:'1200003274458621845', begin:'22-04-2026', eind:'26-05-2027', flags:{dosering:true}, source:'CM attest' },
+    { naam:'Demeulenaere Sander', bestanddeel:'Dupilumab', merknaam:'Dupixent', dosering:'4200 mg', aantal:'4200 mg', paragraaf:'10310000', attestnr:'1200003289531621896', begin:'22-05-2026', eind:'05-11-2026', flags:{}, source:'CM attest' },
+    { naam:'Bohez Katrien', bestanddeel:'Bempedoïnezuur', merknaam:'Nilemdo', dosering:'70560 mg', aantal:'70560 mg', paragraaf:'11170200', attestnr:'1200003302679121835', begin:'02-06-2026', eind:'28-06-2027', flags:{}, source:'CM attest' },
+    { naam:'Vanhoutte Johan', bestanddeel:'Methylaminolevulinaathydrochloride', merknaam:'Metvix', dosering:'320 mg', aantal:'320 mg', attestnr:'', begin:'25-03-2026', eind:'24-06-2026', flags:{attestnr:true}, source:'scanbatch p.1-2 (OCR)' },
+    { naam:'Vancoillie Mady', bestanddeel:'', merknaam:'Fixaprost, Vizilaticom, Dualkopt, Ganzed, Kivizidiale, Cosopt, Filiop', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'02-08-2026', eind:'01-08-2027', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.3-4 (OCR)' },
+    { naam:'Vancoillie Mady', bestanddeel:'', merknaam:'Monoprost, Vizitrav, Vizilatan, Catiolanze, Lumigan, Xalof', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'02-08-2026', eind:'01-08-2027', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.5-6 (OCR)' },
+    { naam:'Deman Marie-Thérèse', bestanddeel:'', merknaam:'Vipidia, Galvus, Onglyza, Januvia, Trajenta', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'14-06-2026', eind:'13-06-2027', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.7-8 (OCR)' },
+    { naam:'Vanden Berghe Jozef', bestanddeel:'Respiratoir Syncytieel Virus Vaccin', merknaam:'Arexvy', dosering:'120 ug', aantal:'120 ug', attestnr:'', begin:'04-09-2026', eind:'03-09-2027', flags:{attestnr:true}, source:'scanbatch p.9-10 (OCR)' },
+    { naam:'Plets Dirk', bestanddeel:'Evolocumab', merknaam:'Repatha', dosering:'3360 mg', aantal:'3360 mg', attestnr:'', begin:'03-08-2026', eind:'04-07-2027', flags:{attestnr:true}, source:'scanbatch p.11-12 (OCR)' },
+    { naam:'van den Abeele Remi', bestanddeel:'Methylfenidaathydrochloride', merknaam:'Rilatine', dosering:'21420 mg', aantal:'21420 mg', attestnr:'', begin:'15-01-2026', eind:'06-01-2027', flags:{attestnr:true}, source:'scanbatch p.13-14 (OCR)' },
+    { naam:'', bestanddeel:'Ixekizumab', merknaam:'Taltz', dosering:'560 mg', aantal:'560 mg', attestnr:'', begin:'21-03-2026', eind:'20-09-2026', flags:{naam:true, attestnr:true}, source:'scanbatch p.15-16 (OCR)' },
+    { naam:'Blondeel Stefaan', bestanddeel:'Adalimumab', merknaam:'Hukyndra, Hyrimoz, Idacio, Imraldi, Amgevita, Hulio, Humira, Yuflyma', dosering:'560 mg', aantal:'560 mg', attestnr:'', begin:'18-05-2026', eind:'17-11-2026', flags:{attestnr:true}, source:'scanbatch p.17-18 (OCR)' },
+    { naam:'', bestanddeel:'Methylaminolevulinaathydrochloride', merknaam:'Metvix', dosering:'320 mg', aantal:'320 mg', attestnr:'', begin:'03-06-2026', eind:'02-09-2026', flags:{naam:true, attestnr:true}, source:'scanbatch p.19-20 (OCR)' },
+    { naam:'', bestanddeel:'Dapagliflozinepropanediolmonohydraat', merknaam:'Forxiga', dosering:'3920 mg', aantal:'3920 mg', attestnr:'', begin:'05-05-2026', eind:'31-05-2027', flags:{naam:true, attestnr:true}, source:'scanbatch p.21-22 (OCR)' },
+    { naam:'Vande Cappelle Luc', bestanddeel:'', merknaam:'Azithromycine', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'14-07-2026', eind:'13-07-2027', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.23-24 (OCR)' },
+    { naam:'Debal Christine', bestanddeel:'', merknaam:'Ciproxine, Moxifloxacine, Ciprofloxacine, Moxifloxacin, Avelox, Levofloxacine, Tavanic', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'03-08-2026', eind:'02-09-2026', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.25-26 (OCR)' },
+    { naam:'', bestanddeel:'', merknaam:'Vesanoid', dosering:'', aantal:'onbeperkt', attestnr:'12091000000026043259', begin:'22-06-2026', eind:'21-06-2027', flags:{naam:true, bestanddeel:true, dosering:true}, source:'scanbatch p.27-30 (OCR — moeilijk leesbare pagina, controleer!)' },
+    { naam:'Vandromme Eugène', bestanddeel:'', merknaam:'Ciproxine, Moxifloxacine, Ciprofloxacine, Moxifloxacin, Avelox, Levofloxacine, Tavanic', dosering:'', aantal:'onbeperkt', attestnr:'', begin:'20-08-2026', eind:'19-09-2026', flags:{bestanddeel:true, attestnr:true, dosering:true}, source:'scanbatch p.31-32 (OCR)' },
+    { naam:'Brabant Tine', bestanddeel:'Estradiolhemihydraat, Norethisteronacetaat, Mannitol, Natriumzetmeelglycolaat, Lactosemonohydraat, Relugolix', merknaam:'Ryeqo', dosering:'31374 mg', aantal:'31374 mg', attestnr:'', begin:'16-07-2026', eind:'09-08-2028', flags:{attestnr:true}, source:'scanbatch p.33-34 (OCR)' },
+    { naam:'Deceuninck Patrick', bestanddeel:'Benralizumab', merknaam:'Fasenra', dosering:'390 mg', aantal:'390 mg', paragraaf:'13400000', attestnr:'1200003320913521840', begin:'28-07-2026', eind:'27-07-2027', flags:{}, source:'CM attest' },
+    { naam:'Mortier Erna', bestanddeel:'Respiratoir Syncytieel Virus Vaccin', merknaam:'Arexvy', dosering:'120 ug', aantal:'120 ug', paragraaf:'13470000', attestnr:'1200003293043021896', begin:'28-05-2026', eind:'27-05-2027', flags:{}, source:'CM attest' },
+    { naam:'Mortier Erna', bestanddeel:'Recombinant Varicella Zostervirus met Adjuvans', merknaam:'Shingrix', dosering:'50 µg', aantal:'100 ug', paragraaf:'12320000', attestnr:'1200003293042321880', begin:'28-05-2026', eind:'27-01-2027', flags:{}, source:'CM attest' },
+    { naam:'Verscheure Edwig', bestanddeel:'Etoricoxib', merknaam:'', dosering:'11760 mg', aantal:'11760 mg', paragraaf:'5380000', attestnr:'1200003286873721866', begin:'07-05-2026', eind:'06-05-2027', flags:{merknaam:true}, source:'CM attest' },
+    { naam:'Oosterlinck Christine', bestanddeel:'Bempedoïnezuur, Ezetimibe', merknaam:'', dosering:'79800 mg', aantal:'79800 mg', paragraaf:'11180200', attestnr:'1200003282985221838', begin:'13-05-2026', eind:'06-07-2027', flags:{merknaam:true}, source:'CM attest' },
+    { naam:'De Forche Krista', bestanddeel:'Respiratoir Syncytieel Virus Vaccin', merknaam:'', dosering:'120 ug', aantal:'120 ug', paragraaf:'13470000', attestnr:'1200003298402821867', begin:'03-06-2026', eind:'02-06-2027', flags:{merknaam:true}, source:'CM attest' },
+    { naam:'Boucherie Bart', bestanddeel:'Upadacitinibhemihydraat', merknaam:'Rinvoq', dosering:'5880 mg', aantal:'5880 mg', paragraaf:'10370100', attestnr:'1200003227585321848', begin:'09-02-2026', eind:'08-02-2027', flags:{}, source:'CM attest' },
+    { naam:'Depruyst Dominicus', bestanddeel:'Natrium, Semaglutide, Natriumsalcaprozaat', merknaam:'Rybelsus', dosering:'5460 mg', aantal:'5460 mg', paragraaf:'11040000', attestnr:'1200003386629821868', begin:'19-09-2026', eind:'18-09-2027', flags:{}, source:'CM attest' },
+    { naam:'Vanwijnsberghe Laurens', bestanddeel:'Bempedonzuur', merknaam:'Nilemdo', dosering:'70560 mg', aantal:'70560 mg', paragraaf:'11170200', attestnr:'1200002966787721895', begin:'24-06-2025', eind:'20-07-2026', flags:{}, source:'CM attest' },
+    { naam:'Vande Walle Katrien', bestanddeel:'Certolizumab Pegol', merknaam:'Cimzia', dosering:'5200 mg', aantal:'5200 mg', notitie:'bevat 2 pennen per verpakking', paragraaf:'5600000', attestnr:'1200003276946021844', begin:'10-05-2026', eind:'09-05-2027', flags:{}, source:'CM attest' },
+    { naam:'Van Luchene Bernard', bestanddeel:'Methylaminolevulinaathydrochloride', merknaam:'Metvix', dosering:'320 mg', aantal:'320 mg', paragraaf:'2940100', attestnr:'1200003245920721889', begin:'30-03-2026', eind:'29-06-2026', flags:{}, source:'CM attest' },
+    { naam:'Deceuninck Marnix', bestanddeel:'Tirzepatide', merknaam:'Mounjaro', dosering:'560 mg', aantal:'560 mg', paragraaf:'13360000', attestnr:'1200003234903121884', begin:'17-03-2026', eind:'16-03-2027', flags:{}, source:'CM attest' },
+    { naam:'Volckaert Godelieve', bestanddeel:'Ezetimibe, Bempedoïnezuur', merknaam:'Nustendi', dosering:'74480 mg', aantal:'74480 mg', paragraaf:'11180200', attestnr:'1200002907984721803', begin:'28-03-2025', eind:'23-04-2026', flags:{}, source:'CM attest' },
+    { naam:'Volckaert Godelieve', bestanddeel:'Bempedoïnezuur, Ezetimibe', merknaam:'Nustendi', dosering:'74480 mg', aantal:'74480 mg', paragraaf:'11180200', attestnr:'1200003319836721810', begin:'24-04-2026', eind:'20-05-2027', flags:{}, source:'CM attest' },
+    { naam:'Maes Marie-Anne', bestanddeel:'Arachideolie, Methylaminolevulinaathydrochloride', merknaam:'Metvix', dosering:'320 mg', aantal:'320 mg', paragraaf:'2940100', attestnr:'1200003309618621871', begin:'15-06-2026', eind:'14-09-2026', flags:{}, source:'CM attest' },
+    { naam:'Vervaeke Gerard', bestanddeel:'Evolocumab', merknaam:'Repatha', dosering:'3360 mg', aantal:'3360 mg', paragraaf:'8670500', attestnr:'1200003309429421856', begin:'08-07-2026', eind:'08-06-2027', flags:{}, source:'CM attest' },
+    { naam:'Deceuninck Nora', bestanddeel:'Acide Bempédoïque', merknaam:'', dosering:'70560 mg', aantal:'70560 mg', paragraaf:'11170200', attestnr:'309-20250515-0007127-28', begin:'08.06.2025', eind:'04.07.2026', flags:{merknaam:true}, source:'Solidaris attest' },
+    { naam:'Sabbe Timothy', bestanddeel:'Chlorhydrate de Méthylphénidate', merknaam:'', dosering:'000021420 mg', aantal:'000021420 mg', paragraaf:'3130200', attestnr:'309-20260507-0012130-90', begin:'12.01.2026', eind:'03.01.2027', flags:{merknaam:true}, source:'Solidaris attest' },
+    { naam:'Van Kelst Hemeryck Sofie', bestanddeel:'Lactose Chlorhydrate de Méthylphénidate Amidon de blé', merknaam:'', dosering:'000010920 mg', aantal:'000010920 mg', paragraaf:'3130200', attestnr:'309-20260810-0001293-24', begin:'07.08.2026', eind:'04.02.2027', flags:{merknaam:true}, source:'Solidaris attest' },
+    { naam:'Van Poucke Guy', bestanddeel:'autosondage', merknaam:'', dosering:'', aantal:'5 sondes per dag', attestnr:'309-20260901-0003555-61', begin:'30.07.2026', eind:'29.07.2027', flags:{merknaam:true, dosering:true}, source:'Solidaris (akkoordbrief, geen medicatie-attest)' },
+    { naam:'Gayse Danny', bestanddeel:'Dapagliflozine Propanediol Monohydraté Lactose', merknaam:'Forxiga', dosering:'3920 mg', aantal:'3920 mg', paragraaf:'8360000', attestnr:'309-20260727-0008099-11', begin:'25.09.2025', eind:'21.10.2026', flags:{}, source:'Solidaris attest' },
+    { naam:'Canniere Etienne', bestanddeel:'Ceftazidimpentahydraat, Natriumhydroxide, Piperacillinenatrium, Piperacillin monohydraat, Cefuroximnatrium, Vancomycinehydrochloride, Teicoplanine, Tazobactamnatrium, Lidocaïnehydrochloride, Tobramycinesulfaat, Natriummetabisulfiet, Natriumedetaat, Cefepimdihydrochloridemonohydraat, Benzylalcohol, Natriumchloride, Gentamicinesulfaat, Amikacinesulfaat, Dinatriumceftriaxon, Dinatriumedetaat, Natriumbicarbonaat, Cefotaximnatrium, Clindamycinefosfaat, Tazobactam, Aztreonam, Natriumcarbonaat, watervrij', merknaam:'Piperacillin/Tazobactam, Rocephine, Cefepime, Amukin, Ceftriaxone, Azactam, Gentamycine, Piperacilline/Tazobactam, Cefuroxim, Cefepim, Targocid, Piperacilline-Tazobactam, Vancomycine, Ceftazidim, Claforan, Amikacine, Dalacin, Zinacef, Obracin, Clindamycine, Glazidim', dosering:'', aantal:'onbeperkt', paragraaf:'440201', attestnr:'1200003359375221812', begin:'27-07-2026', eind:'26-07-2027', flags:{dosering:true}, source:'CM attest (brede IV-antibiotica machtiging, thuishospitalisatie)' },
+    { naam:'Claerhout José', bestanddeel:'Mannitol, Natriumzetmeelglycolaat, Relugolix', merknaam:'Orgovyx', dosering:'46800 mg', aantal:'46800 mg', paragraaf:'12420000', attestnr:'1200003339685321851', begin:'13-08-2026', eind:'12-08-2027', flags:{}, source:'CM attest' },
+    { naam:'Sabbe Willy', bestanddeel:'Dapagliflozinepropanediolmonohydraat', merknaam:'Forxiga', dosering:'3220 mg', aantal:'3220 mg', paragraaf:'8360000', attestnr:'41724202600009094081', begin:'21/04/2026', eind:'08/03/2027', flags:{}, source:'LM Plus attest' },
+    { naam:'Werbrouck Hugo', bestanddeel:'Acide Bempédoïque, Ezétimibe', merknaam:'Nustendi', dosering:'74480 mg', aantal:'74480 mg', paragraaf:'11180200', attestnr:'309-20250905-0000465-39', begin:'31.10.2025', eind:'26.11.2026', flags:{}, source:'Solidaris attest' },
+    { naam:'Laevens Marie', bestanddeel:'Semaglutide', merknaam:'Rybelsus', dosering:'5460 mg', aantal:'5460 mg', paragraaf:'11040000', attestnr:'23524202600011615332', begin:'06/05/2026', eind:'05/05/2027', flags:{}, source:'Neutraal Ziekenfonds Vlaanderen attest' },
+    { naam:'Labeeuw Filip', bestanddeel:'Etoricoxib', merknaam:'Arcoxia', dosering:'35280 mg', aantal:'35280 mg', paragraaf:'2920000', attestnr:'1200003323400521816', begin:'30-05-2026', eind:'29-05-2027', flags:{}, source:'CM attest' },
+    { naam:'Vercruysse Kobe', bestanddeel:'Chlorhydrate de Méthylphénidate', merknaam:'Rilatine', dosering:'10920 mg', aantal:'10920 mg', paragraaf:'3460000', attestnr:'309-20260105-0013786-80', begin:'21.11.2025', eind:'21.05.2026', flags:{}, source:'Solidaris attest' },
+    { naam:'Vercruysse Kobe', bestanddeel:'Chlorhydrate de Méthylphénidate', merknaam:'Rilatine', dosering:'10920 mg', aantal:'10920 mg', paragraaf:'3130200', attestnr:'309-20250521-0008393-52', begin:'23.04.2025', eind:'21.10.2025', flags:{}, source:'Solidaris attest' },
+    { naam:'Vandekerckhove Herlinde', bestanddeel:'Polysorbaat 80, Natriumchloride, Ixekizumab', merknaam:'Taltz', dosering:'1040 mg', aantal:'1040 mg', paragraaf:'9450300', attestnr:'1200003353673821890', begin:'15-09-2026', eind:'13-09-2027', flags:{}, source:'CM attest' },
+    { naam:'Segers Franky', bestanddeel:'Semaglutide', merknaam:'Ozempic', dosering:'53 mg', aantal:'53 mg', paragraaf:'9680000', attestnr:'1200003253835121843', begin:'20-02-2026', eind:'19-02-2027', flags:{}, source:'CM attest' },
+    { naam:'Naessens Lucien', bestanddeel:'Rivastigminewaterstoftartraat, Galantaminehydrobromide, Donepezilhydrochloride', merknaam:'Exelon, Donepezil, Reminyl', dosering:'', aantal:'onbeperkt', paragraaf:'2230000', attestnr:'1200003279681821867', begin:'10-04-2026', eind:'09-04-2027', flags:{dosering:true}, source:'CM attest' },
+    { naam:'Naessens Lucien', bestanddeel:'Recombinant Respiratoir Syncytieel Virus Prefusie Glycoproteïne F, met AS01E Adjuvans', merknaam:'Arexvy', dosering:'120 ug', aantal:'120 ug', paragraaf:'13470000', attestnr:'1200003286915521893', begin:'20-05-2026', eind:'19-05-2027', flags:{}, source:'CM attest' },
+    { naam:'Coopman Simona', bestanddeel:'Dulaglutide', merknaam:'Trulicity', dosering:'78 mg', aantal:'78 mg', paragraaf:'7980000', attestnr:'1200003246371521814', begin:'11-02-2026', eind:'10-02-2027', flags:{}, source:'CM attest' },
+    { naam:'Coopman Simona', bestanddeel:'Apixaban', merknaam:'Eliquis', dosering:'', aantal:'onbeperkt', paragraaf:'6660000', attestnr:'1200003041789621860', begin:'13-09-2025', eind:'12-09-2026', flags:{dosering:true}, source:'CM attest' },
+    { naam:'Vandemoortele Rik', bestanddeel:'Febuxostat, Febuxostat Hemihydraat', merknaam:'Adenuric, Feburik', dosering:'', aantal:'onbeperkt', paragraaf:'5990000', attestnr:'41714202600010616019', begin:'24/06/2026', eind:'23/06/2027', flags:{dosering:true}, source:'LM Plus attest' },
+    { naam:'Vandekerckhove Roger', bestanddeel:'Patiromeersorbitexcalcium', merknaam:'Veltassa', dosering:'3066 g', aantal:'3066 g', paragraaf:'9580100', attestnr:'1200003297979021894', begin:'02-06-2026', eind:'01-12-2026', flags:{}, source:'CM attest' }
+  ];
+
+  loadExampleBtn.addEventListener('click', function () {
+    EXAMPLE_DATA.forEach(function (r) {
+      addRow({
+        naam: r.naam, bestanddeel: r.bestanddeel, merknaam: r.merknaam, dosering: r.dosering, aantal: r.aantal,
+        verpakkingen: r.verpakkingen != null ? r.verpakkingen : computeVerpakkingenForRow(r),
+        notitie: r.notitie || '',
+        paragraaf: r.paragraaf || '', attestnr: r.attestnr, begin: r.begin, eind: r.eind,
+        flags: Object.assign({}, r.flags), source: r.source
+      });
+    });
+  });
+
+  var HEADERS = ['Naam en voornaam patiënt', 'Werkzaam bestanddeel', 'Merknaam geneesmiddel', 'Dosering', 'Aantal op attest', 'Berekende verpakkingen', 'Notitie', 'Paragraaf', 'Attestnummer', 'Begindatum', 'Vervaldatum'];
+
+  function rowsToAoa() {
+    var aoa = [HEADERS];
+    rows.forEach(function (r) {
+      aoa.push([r.naam, r.bestanddeel, r.merknaam, r.dosering, r.aantal, r.verpakkingen || '', r.notitie || '', r.paragraaf || '', r.attestnr, r.begin, r.eind]);
+    });
+    return aoa;
+  }
+
+  async function offerSave(filename, blob) {
+    if (!downloadsNS) {
+      try {
+        downloadsNS = await claude.use("downloads");
+      } catch (e) { downloadsNS = null; }
+    }
+    if (!downloadsNS) {
+      alert('Downloaden is in deze weergave niet beschikbaar.');
+      return;
+    }
+    try {
+      await downloadsNS.save({ filename: filename, data: blob });
+    } catch (err) {
+      if (err && err.code === 'declined') return;
+      console.error(err);
+      alert('Opslaan is niet gelukt: ' + (err && err.message ? err.message : 'onbekende fout'));
+    }
+  }
+
+  exportXlsxBtn.addEventListener('click', async function () {
+    var ws = XLSX.utils.aoa_to_sheet(rowsToAoa());
+    ws['!cols'] = HEADERS.map(function () { return { wch: 22 }; });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Attesten');
+    var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    await offerSave('attesten.xlsx', blob);
+  });
+
+  exportCsvBtn.addEventListener('click', async function () {
+    var aoa = rowsToAoa();
+    var csv = aoa.map(function (row) {
+      return row.map(function (v) {
+        v = (v == null ? '' : String(v));
+        if (/[";\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+        return v;
+      }).join(';');
+    }).join('\r\n');
+    var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    await offerSave('attesten.csv', blob);
+  });
+
+  updateActionState();
+})();
+</script>
+</body>
+</html>

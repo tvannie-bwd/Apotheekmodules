@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { apotheekVanToken } from "./_auth.js";
 
 // Eén store PER APOTHEEK (bepaald via het token, zie login.js/register.js),
 // met twee "types" bereidingen:
@@ -19,26 +20,10 @@ async function hmacHex(bericht, geheim) {
 }
 
 export default async (req) => {
-  const tokenSecret = process.env.TOKEN_SECRET;
-  const meegestuurdToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const apotheekId = await apotheekVanToken(req);
+  if (!apotheekId) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
 
-  let apotheekId;
-  if (!tokenSecret) {
-    // Dev-modus: geen TOKEN_SECRET ingesteld, iedereen deelt dezelfde
-    // ontwikkel-store zodat je makkelijker kan testen zonder eerst een
-    // apotheek-account aan te maken.
-    apotheekId = "dev";
-  } else {
-    const [id, signature] = meegestuurdToken.split(".");
-    if (!id || !signature) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    const verwachteSignature = await hmacHex(id, tokenSecret);
-    if (signature !== verwachteSignature) {
-      return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    }
-    apotheekId = id;
-  }
-
-  const store = getStore(`magistraal-${apotheekId}`);
+  const store = getStore({ name: `magistraal-${apotheekId}`, consistency: "strong" });
   const url = new URL(req.url);
   const id = url.searchParams.get("id");
 

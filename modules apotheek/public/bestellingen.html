@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="nl">
 <head>
+  <script src="/tweestap.js"></script>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Speciale bestellingen</title>
@@ -171,6 +172,25 @@
       p.subtitle { display: none !important; }
       .lev-sectie { display: none !important; }
     }
+    .alleen-print { display: none; }
+    /* Afdrukken van de openstaande bestellingen (to-do lijst): enkel dit deel, met leeg vakje om af te vinken */
+    @media print {
+      body.print-openstaand .heading-openstaand { display: flex !important; }
+      body.print-openstaand #openstaand-list { display: block !important; }
+      body.print-openstaand .actie-veld:has(.opmerkingen-lijst:empty) { display: none !important; }
+      body.print-openstaand .contact-blok:has(.thuis-vink:not(:checked)) { display: none !important; }
+      body.print-openstaand .heading-openstaand .print-btn,
+      body.print-openstaand .heading-openstaand label,
+      body.print-openstaand #openstaand-sortering,
+      body.print-openstaand .opmerking-toevoegen,
+      body.print-openstaand .opmerking-verwijder-btn,
+      body.print-openstaand .heading-boek,
+      body.print-openstaand #clear-banner,
+      body.print-openstaand #geschiedenis-list,
+      body.print-openstaand #geschiedenis-empty { display: none !important; }
+      body.print-openstaand .bestelling > input[type="checkbox"] { display: inline-block !important; width: 16px; height: 16px; margin-top: 3px; }
+      body.print-openstaand .alleen-print { display: block; font-size: 0.85rem; color: #555; margin: 0 0 8px; }
+    }
   </style>
 </head>
 <body>
@@ -196,6 +216,7 @@
       <p style="font-size:0.9rem; color:#666; margin-bottom:4px;">Code</p>
       <div id="pin-dots" style="display:flex; justify-content:center; gap:12px; margin-bottom:16px;"></div>
       <div id="pin-keypad" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:8px;"></div>
+      <button type="button" id="pin-inloggen" style="width:100%; margin-bottom:8px; padding:10px; font-size:1rem; background:#2b6cb0; color:#fff; border:1px solid #2b6cb0; border-radius:4px; cursor:pointer;">Inloggen</button>
       <p id="login-fout" style="color:#c53030; font-size:0.85rem; min-height:1.2em; margin-bottom:0;"></p>
     </div>
   </div>
@@ -241,6 +262,10 @@
       <input id="new-contacteren" type="checkbox" style="width:auto;" />
       <label for="new-contacteren" style="margin:0;">Patiënt moet gecontacteerd worden</label>
     </div>
+    <div style="display:flex; align-items:center; gap:6px;">
+      <input id="new-thuislevering" type="checkbox" style="width:auto;" />
+      <label for="new-thuislevering" style="margin:0;">🚚 Thuislevering</label>
+    </div>
     <div>
       <label for="new-notitie">Notitie (optioneel)</label>
       <textarea id="new-notitie" placeholder="Bijkomende info..."></textarea>
@@ -249,7 +274,7 @@
   </div>
 
   <h2 class="heading-openstaand" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-    <span>Openstaand</span>
+    <span>Openstaand <button class="print-btn" onclick="afdrukkenOpenstaand()">Afdrukken</button></span>
     <span style="font-size:0.8rem; font-weight:normal; display:flex; align-items:center; gap:6px;">
       <label for="openstaand-sortering" style="margin:0;">Sorteren op:</label>
       <select id="openstaand-sortering" style="padding:4px 6px; font-size:0.85rem;">
@@ -263,10 +288,11 @@
       </select>
     </span>
   </h2>
+  <p class="alleen-print" id="afdruk-datum"></p>
   <div id="openstaand-list"></div>
   <p class="empty" id="openstaand-empty" style="display:none;">Geen openstaande bestellingen.</p>
 
-  <h2>Bestellingenboek <button class="print-btn" onclick="afdrukken()">Afdrukken</button></h2>
+  <h2 class="heading-boek">Bestellingenboek <button class="print-btn" onclick="afdrukken()">Afdrukken</button></h2>
   <div id="clear-banner" class="clear-banner" style="display:none;">
     Bestellingenboek afgedrukt. Nu leegmaken?
     <button class="primary" onclick="leegBestellingenboek()">Ja, leegmaken</button>
@@ -308,6 +334,23 @@
     let sessieToken = localStorage.getItem("magistraal-token"); // gedeeld met Magistraal
 
     function setStatus(msg) { status.textContent = msg; }
+    // Een link zonder "https://" (bv. "www.leverancier.be/bestel") zou door de browser achter het adres van dit
+    // programma geplakt worden. Daarom krijgt elke link altijd een volledig adres.
+    function volledigeLink(l) {
+      const t = String(l || "").trim();
+      if (!t) return "";
+      return /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : "https://" + t.replace(/^\/+/, "");
+    }
+    async function kopieerTekst(tekst) {
+      try { await navigator.clipboard.writeText(tekst); return true; } catch (e) { /* terugval hieronder */ }
+      const ta = document.createElement("textarea");
+      ta.value = tekst; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      ta.remove();
+      return ok;
+    }
 
     async function apiFetch(url, options = {}) {
       const headers = { ...(options.headers || {}), Authorization: `Bearer ${sessieToken}` };
@@ -453,7 +496,7 @@
         const bestelBtn = document.createElement("button");
         bestelBtn.className = "primary klein";
         bestelBtn.textContent = "🛒 Direct bestellen";
-        bestelBtn.addEventListener("click", () => window.open(match.link, "_blank", "noopener,noreferrer"));
+        bestelBtn.addEventListener("click", () => window.open(volledigeLink(match.link), "_blank", "noopener,noreferrer"));
         el.querySelector(".bestelling-actions").prepend(bestelBtn);
       }
 
@@ -467,6 +510,15 @@
           </div>
         `;
         contactPlek.querySelector('input[type="checkbox"]').addEventListener("change", (e) => bewaarGecontacteerd(b.id, e.target.checked));
+      }
+      {
+        const lev = document.createElement("div");
+        lev.className = "contact-blok";
+        lev.innerHTML = '<label><input type="checkbox" class="thuis-vink" /> 🚚 Thuislevering</label>';
+        const vink = lev.querySelector(".thuis-vink");
+        vink.checked = !!b.thuislevering;
+        vink.addEventListener("change", () => bewaarThuislevering(b.id, vink.checked, lev));
+        el.querySelector(".meta").before(lev);
       }
       el.querySelector(".meta").textContent = "Geregistreerd: " + formatDatumTijd(b.aangemaakt);
 
@@ -529,6 +581,12 @@
             ${b.gecontacteerd ? "<strong>✓ Gecontacteerd</strong>" : ""}
           </div>
         `;
+      }
+      if (b.thuislevering) {
+        const lev = document.createElement("div");
+        lev.className = "contact-blok";
+        lev.textContent = "🚚 Thuislevering";
+        el.querySelector(".meta").before(lev);
       }
       el.querySelector(".meta").textContent = "Afgewerkt: " + formatDatumTijd(b.klaarOp);
 
@@ -622,6 +680,23 @@
       }
     }
 
+    async function bewaarThuislevering(id, thuislevering, blok) {
+      try {
+        const res = await apiFetch(`${API}?id=${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ thuislevering }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const bijgewerkt = await res.json();
+        const item = huidigeData.openstaand.find((x) => x.id === id);
+        if (item) { item.thuislevering = bijgewerkt.thuislevering; }
+        setStatus(thuislevering ? "Thuislevering aangevinkt." : "Thuislevering uitgezet.");
+      } catch (err) {
+        setStatus("Fout bij bewaren: " + err.message);
+      }
+    }
+
     async function bewaarGecontacteerd(id, gecontacteerd) {
       try {
         const res = await apiFetch(`${API}?id=${id}`, {
@@ -663,6 +738,7 @@
       const patient = document.getElementById("new-patient").value.trim();
       const notitie = document.getElementById("new-notitie").value.trim();
       const contacteren = document.getElementById("new-contacteren").checked;
+      const thuislevering = document.getElementById("new-thuislevering").checked;
 
       if (!productnaam) {
         setStatus("Productnaam is verplicht.");
@@ -673,7 +749,7 @@
         const res = await apiFetch(API, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ productnaam, cnk, hoeveelheid, reden, patient, notitie, contacteren }),
+          body: JSON.stringify({ productnaam, cnk, hoeveelheid, reden, patient, notitie, contacteren, thuislevering }),
         });
         if (!res.ok) throw new Error(await res.text());
         const nieuw = await res.json();
@@ -691,6 +767,7 @@
         document.getElementById("new-patient").value = "";
         document.getElementById("new-notitie").value = "";
         document.getElementById("new-contacteren").checked = false;
+        document.getElementById("new-thuislevering").checked = false;
 
         herbevestigOnbevestigd();
       } catch (err) {
@@ -777,6 +854,12 @@
       laatsteAfdrukType = true;
       window.print();
     }
+    function afdrukkenOpenstaand() {
+      document.getElementById("afdruk-datum").textContent = "Openstaande bestellingen, afgedrukt op " + new Date().toLocaleString("nl-BE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      document.body.classList.add("print-openstaand");
+      window.print();
+    }
+    window.addEventListener("afterprint", () => document.body.classList.remove("print-openstaand"));
     window.addEventListener("afterprint", () => {
       if (laatsteAfdrukType) {
         document.getElementById("clear-banner").style.display = "flex";
@@ -875,12 +958,22 @@
         el.querySelector(".hoeveelheid").textContent = "Leverancier: " + l.leverancier;
         if (l.link) {
           const linkEl = document.createElement("a");
-          linkEl.href = l.link;
+          const volledig = volledigeLink(l.link);
+          linkEl.href = volledig;
           linkEl.target = "_blank";
           linkEl.rel = "noopener noreferrer";
-          linkEl.textContent = "🔗 " + l.link;
+          linkEl.textContent = "🔗 " + volledig;
           linkEl.style.fontSize = "0.85rem";
-          el.querySelector(".lev-link-plek").appendChild(linkEl);
+          const kopieerBtn = document.createElement("button");
+          kopieerBtn.type = "button"; kopieerBtn.className = "klein"; kopieerBtn.textContent = "Kopieer link";
+          kopieerBtn.style.marginLeft = "8px";
+          kopieerBtn.addEventListener("click", async () => {
+            const ok = await kopieerTekst(volledig);
+            kopieerBtn.textContent = ok ? "Gekopieerd ✓" : "Kopiëren mislukt";
+            setTimeout(() => { kopieerBtn.textContent = "Kopieer link"; }, 1500);
+          });
+          const plek = el.querySelector(".lev-link-plek");
+          plek.appendChild(linkEl); plek.appendChild(kopieerBtn);
         }
         el.querySelector(".gebruik-lev-btn").addEventListener("click", () => gebruikLeverancier(l));
         el.querySelector(".bewerk-lev-btn").addEventListener("click", () => bewerkLeverancier(l));
@@ -902,7 +995,7 @@
     async function leverancierToevoegen() {
       const productnaam = document.getElementById("lev-productnaam").value.trim();
       const leverancier = document.getElementById("lev-leverancier").value.trim();
-      const link = document.getElementById("lev-link").value.trim();
+      const link = volledigeLink(document.getElementById("lev-link").value);
       if (!productnaam || !leverancier) {
         setStatus("Productnaam en leverancier zijn verplicht.");
         return;
@@ -963,7 +1056,7 @@
     }
 
     // ---- Login (identiek aan Magistraal, zelfde accounts) ----
-    const PIN_LENGTE = 4;
+    const PIN_LENGTE = 12; // maximum; minstens 4 om in te loggen (bestaande codes), 8 voor een nieuwe code
     let ingevoerdeCode = "";
     let loginModus = "login";
 
@@ -1016,7 +1109,7 @@
     function tekenPinDots() {
       const container = document.getElementById("pin-dots");
       container.innerHTML = "";
-      for (let i = 0; i < PIN_LENGTE; i++) {
+      for (let i = 0; i < Math.max(4, ingevoerdeCode.length); i++) {
         const dot = document.createElement("div");
         dot.className = "pin-dot" + (i < ingevoerdeCode.length ? " gevuld" : "");
         container.appendChild(dot);
@@ -1037,7 +1130,6 @@
           else if (ingevoerdeCode.length < PIN_LENGTE) ingevoerdeCode += t;
           tekenPinDots();
           document.getElementById("login-fout").textContent = "";
-          if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
         });
         container.appendChild(btn);
       }
@@ -1045,16 +1137,24 @@
 
     document.addEventListener("keydown", (e) => {
       if (document.getElementById("login-overlay").style.display === "none") return;
+      if (e.key === "Enter") { pinInloggen(); return; }
       if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       if (e.key >= "0" && e.key <= "9" && ingevoerdeCode.length < PIN_LENGTE) {
         ingevoerdeCode += e.key;
         tekenPinDots();
-        if (ingevoerdeCode.length === PIN_LENGTE) probeerInloggen();
       } else if (e.key === "Backspace") {
         ingevoerdeCode = ingevoerdeCode.slice(0, -1);
         tekenPinDots();
       }
     });
+
+    function pinInloggen() {
+      const f = document.getElementById("login-fout");
+      if (loginModus === "register" && !/^\d{8,12}$/.test(ingevoerdeCode)) { f.textContent = "Kies een nieuwe code van 8 tot 12 cijfers."; return; }
+      if (ingevoerdeCode.length < 4) { f.textContent = "Voer je code in."; return; }
+      probeerInloggen();
+    }
+    document.getElementById("pin-inloggen").addEventListener("click", pinInloggen);
 
     async function probeerInloggen() {
       const foutVeld = document.getElementById("login-fout");

@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { apotheekVanToken } from "./_auth.js";
 
 // Hergebruikt exact hetzelfde login-systeem als magistraal.js (zelfde
 // apotheek-accounts, zelfde TOKEN_SECRET). Enkel de datastore is anders:
@@ -18,21 +19,8 @@ async function hmacHex(bericht, geheim) {
 }
 
 export default async (req) => {
-  const tokenSecret = process.env.TOKEN_SECRET;
-  const meegestuurdToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-
-  let apotheekId;
-  if (!tokenSecret) {
-    apotheekId = "dev";
-  } else {
-    const [id, signature] = meegestuurdToken.split(".");
-    if (!id || !signature) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    const verwachteSignature = await hmacHex(id, tokenSecret);
-    if (signature !== verwachteSignature) {
-      return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    }
-    apotheekId = id;
-  }
+  const apotheekId = await apotheekVanToken(req);
+  if (!apotheekId) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
 
   const store = getStore(`bestellingen-${apotheekId}`);
   const url = new URL(req.url);
@@ -88,6 +76,7 @@ export default async (req) => {
       opmerkingen: [],
       contacteren: body.contacteren ?? false,
       gecontacteerd: false,
+      thuislevering: body.thuislevering === true,
       klaar: false,
       klaarOp: null,
       aangemaakt: now,
@@ -129,6 +118,7 @@ export default async (req) => {
         : (existing.opmerkingen ?? []),
       contacteren: body.contacteren ?? existing.contacteren,
       gecontacteerd: body.gecontacteerd ?? existing.gecontacteerd,
+      thuislevering: body.thuislevering ?? existing.thuislevering ?? false,
       klaar: body.klaar ?? existing.klaar,
       klaarOp: wordtNuKlaarGemeld
         ? new Date().toISOString()

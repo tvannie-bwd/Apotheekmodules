@@ -2,7 +2,7 @@
 // grondstoflijnen. Werkt in de browser (pdf.js-items) en in Node (voor tests).
 // Een "item" is { str, x, y } zoals pdf.js het geeft (x = links, y = onderaan, PDF-coördinaten).
 (function (root) {
-  const VERSIE = "2026-10-11c"; // wijzigt telkens de lezer aangepast wordt; staat zichtbaar in de pagina
+  const VERSIE = "2026-10-28a"; // wijzigt telkens de lezer aangepast wordt; staat zichtbaar in de pagina
   const NUM = "-?(?:\\d{1,3}(?: \\d{3})*\\.\\d{2}|\\d+\\.\\d{2})"; // ook negatieve bedragen (bv. een cadeaubon)
   // korting (%) is niet altijd aanwezig op de factuur
   const RIJ = new RegExp("^(.*?)\\s+(\\d+)\\s+(" + NUM + ")\\s+(?:(\\d+(?:\\.\\d+)?)\\s+)?(" + NUM + ")\\s+(\\d+)\\s*$");
@@ -98,7 +98,8 @@
     if (/Magis-Pharma/i.test(tekst) && /Factuur\s+INV\//i.test(tekst)) return parseMagis(regels, tekst);
     if (/PHARMA CHEMICALS/i.test(tekst)) return parsePharmaChemicals(regels, tekst);
     if (/derco/i.test(tekst) && /FAKTUUR|FACTUUR/i.test(tekst)) return parseDerco(regels, tekst);
-    return { ok: false, fout: "Onbekend factuurformaat (herkend: Pharma Chemicals, Magis-Pharma en Derco verpakkingen)." };
+    if (/Soria\s*Bel/i.test(tekst) && /Factuur\s+VKP/i.test(tekst)) return parseSoria(regels, tekst);
+    return { ok: false, fout: "Onbekend factuurformaat (herkend: Pharma Chemicals, Magis-Pharma, Soria en Derco verpakkingen)." };
   }
 
   // ---- Magis-Pharma ----
@@ -262,7 +263,52 @@
     return { ok: true, leverancier: "Derco", factuur: `${nr[1]}-${nr[2]}`, datum, lijnen, totaalFactuur, som, klopt };
   }
 
-  const api = { versie: VERSIE, parseFactuur, parseMagis, parseDerco, leesVerpakking, schoneNaam, gokType, maakRegels };
+  // ---- Soria Bel ----
+  // Lijn: omschrijving, CNK (of "bulk"), [NUT-kolom], aantal, prijs, korting %, btw %, bedrag.
+  // Enkel de lijnen met "bulk" in de CNK-kolom worden bewaard; de overige lijnen dienen alleen om het factuurtotaal te controleren.
+  const SORIA = /^(.+?)\s+(bulk|\d{6,7})\s+(?:(.*?)\s+)?(\d+,\d{2})\s+(\d[\d.]*,\d{2,4})\s+(\d+,\d{2,4})\s+(\d+)\s*%\s+(-?\d[\d.]*,\d{2})\s*€?\s*$/;
+  function parseSoria(regels, tekst) {
+    const nr = /Factuur\s+(VKP)\s*[\/-]\s*(\d{2}-\d{2})\s*[\/-]\s*(\d+)/i.exec(tekst);
+    if (!nr) return { ok: false, fout: "Factuurnummer niet gevonden." };
+    const dm = /Factuurdatum[\s\S]{0,200}?(\d{1,2})-(\d{1,2})-(\d{4})/i.exec(tekst);
+    const datum = dm ? ddmmjjjjNaarIso(`${dm[1]}-${dm[2]}-${dm[3]}`) : null;
+    if (!datum) return { ok: false, fout: `Factuurdatum niet gevonden (lezer ${VERSIE}).` };
+    const alle = []; // alle productlijnen (voor de controle)
+    let laatste = null; // omschrijving loopt soms door op de regel eronder, bv. "(BG300)"
+    for (const regel of regels) {
+      const m = SORIA.exec(regel);
+      if (m) {
+        const l = { omschrijving: m[1].replace(/\s+/g, " ").trim(), bulk: m[2] === "bulk", aantal: nl(m[4]), prijs: nl(m[5]), korting: nl(m[6]), btw: parseInt(m[7], 10), totaal: nl(m[8]) };
+        alle.push(l); laatste = l;
+        continue;
+      }
+      if (laatste && /^\([^)]{1,40}\)$/.test(regel)) laatste.omschrijving += " " + regel.trim();
+      laatste = null;
+    }
+    const lijnen = [];
+    for (const l of alle.filter((x) => x.bulk)) {
+      // "Total Immunity bètaglucan 1200 cap (BG300)" -> 1200 stuks per bulkverpakking
+      const inh = /\b(\d+)\s*(?:caps?|capsules|tabs?|tabletten)\b/i.exec(l.omschrijving);
+      const code = /\(([^)]+)\)\s*$/.exec(l.omschrijving);
+      const naam = l.omschrijving.replace(/\s*\b\d+\s*(?:caps?|capsules|tabs?|tabletten)\b/i, "").replace(/\s+/g, " ").trim();
+      const sleutel = (code ? code[1] : naam).toUpperCase().replace(/[^A-Z0-9]+/g, "");
+      lijnen.push({
+        cnk: "SORIA-" + sleutel, omschrijving: l.omschrijving, naam, lot: "", aantal: l.aantal, prijs: l.prijs, korting: l.korting,
+        totaal: l.totaal, btw: l.btw, verpakkingsinhoud: inh ? parseInt(inh[1], 10) : 1, eenheid: "stuks", type: "actief",
+      });
+    }
+    const tm = /Excl\.?\s*btw\s+(\d[\d.]*,\d{2})/i.exec(tekst);
+    const totaalFactuur = tm ? nl(tm[1]) : null;
+    const somAlle = Math.round(alle.reduce((a, l) => a + l.totaal, 0) * 100) / 100;
+    const som = Math.round(lijnen.reduce((a, l) => a + l.totaal, 0) * 100) / 100;
+    const rekenFout = alle.some((l) => Math.abs(l.aantal * l.prijs * (1 - l.korting / 100) - l.totaal) > 0.02);
+    if (lijnen.length === 0) return { ok: false, fout: "Geen bulkproducten gevonden op deze factuur." };
+    // het factuurtotaal omvat ook de niet-bulklijnen, dus de controle gebeurt op alle lijnen
+    const klopt = totaalFactuur !== null && Math.abs(somAlle - totaalFactuur) < 0.011 && !rekenFout;
+    return { ok: true, leverancier: "Soria", factuur: `${nr[1].toUpperCase()}-${nr[2]}-${nr[3]}`, datum, lijnen, totaalFactuur, som, klopt, genegeerd: alle.length - lijnen.length };
+  }
+
+  const api = { versie: VERSIE, parseFactuur, parseMagis, parseDerco, parseSoria, leesVerpakking, schoneNaam, gokType, maakRegels };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.FactuurParser = api;
 })(typeof window !== "undefined" ? window : globalThis);

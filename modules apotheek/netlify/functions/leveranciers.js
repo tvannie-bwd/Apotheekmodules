@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { apotheekVanToken } from "./_auth.js";
 
 // Eenvoudige naslaglijst binnen de module Speciale bestellingen:
 // productnaam -> vaste leverancier. Hergebruikt hetzelfde login-systeem.
@@ -17,21 +18,8 @@ async function hmacHex(bericht, geheim) {
 }
 
 export default async (req) => {
-  const tokenSecret = process.env.TOKEN_SECRET;
-  const meegestuurdToken = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-
-  let apotheekId;
-  if (!tokenSecret) {
-    apotheekId = "dev";
-  } else {
-    const [id, signature] = meegestuurdToken.split(".");
-    if (!id || !signature) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    const verwachteSignature = await hmacHex(id, tokenSecret);
-    if (signature !== verwachteSignature) {
-      return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
-    }
-    apotheekId = id;
-  }
+  const apotheekId = await apotheekVanToken(req);
+  if (!apotheekId) return json({ error: "Niet ingelogd of sessie verlopen." }, 401);
 
   const store = getStore(`leveranciers-${apotheekId}`);
   const url = new URL(req.url);

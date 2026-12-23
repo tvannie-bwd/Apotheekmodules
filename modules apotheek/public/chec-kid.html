@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chec-KID · Kinderdosering</title>
+<meta name="description" content="Snel de juiste kinderdosering berekenen op basis van het lichaamsgewicht. Antibiotica, pijn &amp; koorts, allergie, maag/darm en hoest.">
+<meta name="theme-color" content="#2d4a3e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ── Apona design tokens (frontend/tailwind.config.js) ─────────── */
+  :root{
+    --bg:#f3ede0;
+    --surface:#fbf6e8;
+    --brand:#2d4a3e;
+    --accent:#a8854b;
+    --ink:#1c2a23;
+    --ink-soft:#5a5e5a;
+    --muted:#8a8475;
+    --line:#d3cdb8;
+    --line-soft:#e8e2cf;
+    --ok:#5a7a4f;
+    --warn:#b87a2a;
+    --danger:#a8412c;
+    --info:#4a6478;
+    --serif:"Fraunces",Georgia,serif;
+    --sans:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:400 15px/1.6 var(--sans);
+    font-feature-settings:"ss01","ss02";
+    -webkit-font-smoothing:antialiased;
+    -webkit-text-size-adjust:100%;
+    overflow-wrap:break-word;
+  }
+  h1,h2,h3{font-family:var(--serif); font-weight:600; line-height:1.15; margin:0 0 .35em; letter-spacing:-.01em}
+  h1{font-size:clamp(2.1rem,4.4vw,3rem)}
+  h2{font-size:clamp(1.35rem,2.4vw,1.75rem)}
+  a{color:var(--brand); text-underline-offset:3px}
+  .wrap{max-width:1080px; margin:0 auto; padding:0 20px}
+  .mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+
+  /* ── topbar ──────────────────────────────────────────────────── */
+  header.site{
+    position:sticky; top:0; z-index:50;
+    background:var(--surface); border-bottom:1px solid var(--line);
+  }
+  .navbar{display:flex; align-items:center; gap:20px; height:58px}
+  .logo{display:flex; align-items:center; gap:10px; text-decoration:none; color:var(--ink)}
+  .logo .mark{
+    width:30px; height:30px; border-radius:6px; display:grid; place-items:center;
+    background:var(--brand); color:var(--surface); font-family:var(--serif); font-weight:700; font-size:16px;
+  }
+  .logo .nm{font-family:var(--serif); font-weight:600; font-size:17px; letter-spacing:-.01em}
+  .logo .sub{
+    display:block; font-family:var(--sans); font-weight:500; font-size:10.5px;
+    color:var(--muted); letter-spacing:.12em; text-transform:uppercase;
+  }
+  nav.links{margin-left:auto; display:flex; gap:20px; font-size:13.5px; font-weight:500}
+  nav.links a{color:var(--ink-soft); text-decoration:none; padding:4px 0; border-bottom:2px solid transparent; white-space:nowrap}
+  nav.links a:hover{color:var(--brand); border-bottom-color:var(--accent)}
+
+  /* live-strookje: toont de consultatieteller in de topbalk */
+  .livechip{
+    display:inline-flex; align-items:center; gap:7px; white-space:nowrap;
+    font-family:var(--mono); font-size:11.5px; font-variant-numeric:tabular-nums;
+    color:var(--ink-soft); background:var(--bg);
+    border:1px solid var(--line); border-radius:999px; padding:4px 11px 4px 9px;
+  }
+  .livechip .dot{
+    width:6px; height:6px; border-radius:50%; background:var(--muted); flex:0 0 auto;
+  }
+  .livechip.on .dot{background:var(--ok); animation:puls 2.4s ease-in-out infinite}
+  .livechip.on{color:var(--brand); border-color:color-mix(in srgb, var(--ok) 40%, var(--line))}
+  @keyframes puls{
+    0%,100%{opacity:1; box-shadow:0 0 0 0 rgba(90,122,79,.45)}
+    50%{opacity:.65; box-shadow:0 0 0 4px rgba(90,122,79,0)}
+  }
+  @media(prefers-reduced-motion:reduce){ .livechip.on .dot{animation:none} }
+  button.livechip{cursor:pointer; font-family:var(--mono)}
+  button.livechip:hover{border-color:var(--accent); color:var(--brand)}
+
+  /* ── statistiekpaneel ────────────────────────────────────────── */
+  .statwrap{
+    position:fixed; inset:0; z-index:90; display:none;
+    background:rgba(28,42,35,.45); padding:20px; overflow-y:auto;
+  }
+  .statwrap.on{display:block}
+  .statpaneel{
+    background:var(--surface); border:1px solid var(--line); border-radius:10px;
+    max-width:640px; margin:40px auto; padding:22px 24px;
+    box-shadow:0 20px 50px -20px rgba(28,42,35,.5);
+  }
+  .stathead{display:flex; align-items:flex-start; gap:16px; justify-content:space-between; margin-bottom:16px}
+  .stathead h2{margin:0; font-size:1.3rem}
+  .stathead p{margin:.25em 0 0; font-size:12.5px; color:var(--muted)}
+  .statclose{
+    border:1px solid var(--line); background:var(--bg); color:var(--ink-soft);
+    border-radius:6px; width:30px; height:30px; cursor:pointer; font-size:16px; line-height:1; flex:0 0 auto;
+  }
+  .statclose:hover{border-color:var(--danger); color:var(--danger)}
+  .statgrid{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)); gap:10px; margin-bottom:18px}
+  .statkaart{border:1px solid var(--line-soft); border-radius:8px; padding:11px 13px; background:var(--bg)}
+  .statkaart .n{font-family:var(--mono); font-size:1.5rem; font-weight:500; font-variant-numeric:tabular-nums; color:var(--brand)}
+  .statkaart .l{font-size:10.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); margin-top:2px}
+  .statblok{margin-bottom:18px}
+  .statblok h3{font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-family:var(--sans); font-weight:600; margin-bottom:9px}
+  .staven{display:flex; align-items:flex-end; gap:6px; height:70px}
+  .staaf{flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; height:100%}
+  .staaf .bar{width:100%; background:var(--brand); border-radius:3px 3px 0 0; min-height:2px}
+  .staaf .bar.leeg{background:var(--line)}
+  .staaf .d{font-family:var(--mono); font-size:9.5px; color:var(--muted)}
+  .staaf .v{font-family:var(--mono); font-size:10px; color:var(--ink-soft)}
+  .toplijst{display:flex; flex-direction:column; gap:5px}
+  .toprij{display:flex; align-items:center; gap:9px; font-size:13.5px}
+  .toprij .nm{flex:0 0 auto; max-width:52%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .toprij .balk{flex:1; height:7px; background:var(--line-soft); border-radius:4px; overflow:hidden}
+  .toprij .balk i{display:block; height:100%; background:var(--accent)}
+  .toprij .n{font-family:var(--mono); font-size:12px; color:var(--ink-soft); font-variant-numeric:tabular-nums}
+  .statvoet{font-size:11.5px; color:var(--muted); border-top:1px solid var(--line-soft); padding-top:12px; line-height:1.55}
+  @media(max-width:620px){
+    .statwrap{padding:0}
+    .statpaneel{margin:0; border-radius:0; min-height:100%; padding:18px 16px}
+  }
+
+  /* ── hero ────────────────────────────────────────────────────── */
+  .hero{padding:52px 0 26px}
+  .kicker{
+    display:inline-flex; align-items:center; gap:8px; font-size:11.5px; font-weight:600;
+    text-transform:uppercase; letter-spacing:.14em; color:var(--accent); margin-bottom:16px;
+  }
+  .kicker:before{content:""; width:26px; height:1px; background:var(--accent)}
+  .hero .lead{font-size:1.05rem; color:var(--ink-soft); max-width:64ch; margin:.7em 0 0}
+
+  section{padding:30px 0}
+
+  /* ── tool panel ──────────────────────────────────────────────── */
+  .panel{background:var(--surface); border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  .weightbar{display:flex; flex-wrap:wrap; align-items:flex-end; gap:18px; padding:18px 20px; border-bottom:1px solid var(--line-soft); background:var(--bg)}
+  label.fld{display:block; font-size:11px; font-weight:600; letter-spacing:.11em; text-transform:uppercase; color:var(--muted); margin-bottom:6px}
+  .weightbox{display:flex; align-items:baseline; gap:7px}
+  input[type=number], select{
+    font:inherit; color:var(--ink); background:var(--surface);
+    border:1px solid var(--line); border-radius:6px; padding:9px 11px; min-width:0;
+  }
+  select{font-size:16px; max-width:100%}
+  input[type=number]{width:120px; font-family:var(--mono); font-size:1.25rem; font-weight:500; font-variant-numeric:tabular-nums; padding:7px 11px}
+  input:focus-visible, select:focus-visible, button:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+  .unit{font-family:var(--mono); font-size:.95rem; color:var(--muted)}
+  input[type=range]{flex:1; min-width:170px; accent-color:var(--brand)}
+  .btn{
+    font:inherit; font-weight:500; font-size:14px; cursor:pointer; border-radius:6px; padding:9px 15px;
+    border:1px solid var(--line); background:var(--surface); color:var(--ink);
+  }
+  .btn:hover{border-color:var(--brand); color:var(--brand)}
+  .btn.primary{background:var(--brand); border-color:var(--brand); color:var(--surface)}
+  .btn.primary:hover{background:#253e34; color:var(--surface)}
+
+  .grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr)); gap:1px; background:var(--line-soft)}
+  .card{background:var(--surface); display:flex; flex-direction:column}
+  .card > header{display:flex; align-items:center; gap:8px; padding:11px 16px; border-bottom:1px solid var(--line-soft); background:var(--bg)}
+  .card > header .ic{font-size:14px; line-height:1; opacity:.8}
+  .card > header h3{margin:0; font-family:var(--sans); font-size:11.5px; font-weight:600; letter-spacing:.12em; text-transform:uppercase; color:var(--brand)}
+  .card .body{padding:16px; display:flex; flex-direction:column; gap:12px; flex:1}
+  .card select{width:100%}
+  .formrow{display:none}
+  .formrow.on{display:block}
+  .formrow .fld{margin-bottom:5px}
+
+  .result{display:none; flex-direction:column; gap:10px}
+  .result.on{display:flex}
+  .dose{border:1px solid var(--line); border-left:3px solid var(--brand); border-radius:0 6px 6px 0; padding:12px 14px; background:var(--bg)}
+  .k{font-size:10.5px; font-weight:600; letter-spacing:.11em; text-transform:uppercase; color:var(--muted)}
+  .dose .v{font-family:var(--mono); font-size:1.32rem; font-weight:500; font-variant-numeric:tabular-nums; margin-top:3px; color:var(--brand)}
+  .dose .v small{font-family:var(--sans); font-size:.72rem; font-weight:500; color:var(--muted); letter-spacing:.04em; text-transform:uppercase}
+  .split{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr)); gap:8px}
+  .mini{border:1px solid var(--line-soft); border-radius:6px; padding:9px 12px; background:var(--bg)}
+  .mini .v{font-family:var(--mono); font-size:1.02rem; font-weight:500; font-variant-numeric:tabular-nums; margin-top:2px}
+  .syrup{border:1px dashed var(--accent); border-radius:6px; padding:9px 12px}
+  .syrup .v{font-family:var(--mono); font-size:.95rem; margin-top:2px; color:var(--accent)}
+  .note{border-radius:6px; padding:9px 12px; font-size:13.5px; line-height:1.5; border:1px solid}
+  .note.info{background:rgba(184,122,42,.09); color:var(--warn); border-color:rgba(184,122,42,.3)}
+  .note.stop{background:rgba(168,65,44,.09); color:var(--danger); border-color:rgba(168,65,44,.35); font-weight:500}
+  .note.cap{background:rgba(74,100,120,.09); color:var(--info); border-color:rgba(74,100,120,.32); font-size:13px}
+  .srcline{font-size:12.5px; color:var(--muted); border-top:1px solid var(--line-soft); padding-top:9px}
+  .srcline a{color:var(--brand); font-weight:500}
+  .empty{color:var(--muted); font-size:13.5px; font-style:italic; margin:0}
+
+  /* alle-dosissen-tabel voor leeftijdsgebonden middelen en meerdere schema's */
+  .rijen{display:flex; flex-direction:column; gap:6px}
+  .rij{border:1px solid var(--line-soft); border-radius:6px; padding:8px 12px; background:var(--bg)}
+  .rij .lbl{font-size:10.5px; font-weight:600; letter-spacing:.09em; text-transform:uppercase; color:var(--muted)}
+  .rij .val{font-family:var(--mono); font-size:1.05rem; font-weight:500; font-variant-numeric:tabular-nums; color:var(--brand); margin-top:2px}
+  .rij .sub{font-family:var(--mono); font-size:11.5px; color:var(--ink-soft); margin-top:1px}
+  .rij .sub .ml{color:var(--accent)}
+  .rij.ci{border-color:rgba(168,65,44,.35); background:rgba(168,65,44,.06)}
+  .rij.ci .val{color:var(--danger); font-family:var(--sans); font-size:12.5px; font-weight:500}
+
+  .badge{
+    display:inline-block; font-size:9.5px; font-weight:600; letter-spacing:.13em; text-transform:uppercase;
+    padding:2px 6px; border-radius:3px; background:rgba(184,122,42,.15); color:var(--warn);
+    border:1px solid rgba(184,122,42,.35); vertical-align:middle;
+  }
+  .dose.concept{border-left-color:var(--warn)}
+  .dose.concept .v{color:var(--warn)}
+
+  /* ── content ─────────────────────────────────────────────────── */
+  .block{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:18px 20px}
+  .block h3{font-size:1rem; margin-bottom:.5em}
+
+  .disclaimer{
+    border:1px solid var(--line); border-left:3px solid var(--warn); background:var(--surface);
+    padding:14px 18px; border-radius:0 8px 8px 0; font-size:13.5px; color:var(--ink-soft);
+    margin:22px 0 0; max-width:78ch;
+  }
+  .disclaimer strong{color:var(--warn)}
+
+  .consult-strip{
+    display:inline-flex; align-items:center; gap:9px; margin-top:14px;
+    font-family:var(--mono); font-size:12.5px; color:var(--ink-soft);
+    border:1px solid var(--line); border-radius:999px; padding:7px 16px; background:var(--surface);
+  }
+  .consult-strip b{color:var(--brand); font-weight:500; font-size:14.5px; font-variant-numeric:tabular-nums}
+  .consult-strip .dot{width:7px; height:7px; border-radius:50%; background:var(--ok); animation:pols 2.4s ease-in-out infinite}
+  @keyframes pols{0%,100%{opacity:1}50%{opacity:.35}}
+
+  footer.site{border-top:1px solid var(--line); margin-top:36px; padding:26px 0 40px; color:var(--muted); font-size:13px; background:var(--surface)}
+  .footmeta{margin-top:3px; font-family:var(--mono); font-size:11.5px; font-variant-numeric:tabular-nums; color:var(--muted)}
+  .footgrid{display:flex; flex-wrap:wrap; gap:20px; align-items:center; justify-content:space-between}
+  .redbtn{
+    background:var(--danger); color:var(--surface); border:1px solid #8d3524; border-radius:50%;
+    width:42px; height:42px; cursor:pointer; font-size:16px; transition:transform .12s ease;
+  }
+  .redbtn:hover{transform:scale(1.07) rotate(-5deg)}
+  .redbtn:active{transform:scale(.93)}
+  .toast{
+    position:fixed; left:50%; bottom:24px; transform:translate(-50%,160%);
+    background:var(--brand); color:var(--surface); padding:11px 18px; border-radius:6px; font-size:14px; font-weight:500;
+    transition:transform .3s cubic-bezier(.2,.9,.3,1.25); z-index:80; max-width:min(92vw,440px); text-align:center;
+  }
+  .toast.on{transform:translate(-50%,0)}
+
+  /* ── gsm / tablet ────────────────────────────────────────────── */
+  @media(max-width:820px){
+    .navbar{gap:12px}
+    nav.links{
+      gap:16px; font-size:12.5px; overflow-x:auto; overscroll-behavior-x:contain;
+      -webkit-overflow-scrolling:touch; scrollbar-width:none; padding-bottom:2px;
+      -webkit-mask-image:linear-gradient(to right,#000 88%,transparent);
+      mask-image:linear-gradient(to right,#000 88%,transparent);
+    }
+    nav.links::-webkit-scrollbar{display:none}
+  }
+
+  @media(max-width:620px){
+    .wrap{padding:0 14px}
+    section{padding:22px 0}
+    .hero{padding:32px 0 18px}
+    h1{font-size:clamp(1.8rem,7.6vw,2.4rem)}
+    .hero .lead{font-size:.98rem}
+
+    .weightbar{gap:12px; padding:14px}
+    .weightbar > div:first-child{flex:1 1 100%}
+    .weightbox{width:100%}
+    input[type=number]{flex:1; width:auto; font-size:1.4rem}
+    input[type=range]{flex:1 1 100%; min-width:0; height:28px}
+    #reset{min-height:42px; flex:0 0 auto}
+
+    .card .body{padding:14px; gap:10px}
+    .dose .v{font-size:1.22rem}
+    .footgrid{gap:16px}
+  }
+
+  @media print{
+    header.site, nav.links, #contact, .redbtn{display:none}
+    body{background:#fff}
+    .panel,.block{border-color:#ccc}
+  }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap navbar">
+    <a class="logo" href="#top">
+      <span class="mark">A</span>
+      <span><span class="nm">chec-KID</span><span class="sub">Kinderdosering</span></span>
+    </a>
+    <nav class="links">
+      <a href="start.html">← Startpagina</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<div class="hero">
+  <div class="wrap">
+    <span class="kicker">Kinderdosering in 5 seconden</span>
+    <h1>De juiste dosis,<br>voor elk kindergewicht.</h1>
+    <p class="lead">Vul het gewicht in, kies het geneesmiddel en chec-KID rekent de dagdosis, het aantal giften, de dosis per keer en het aantal ml siroop uit — met de bron van het BCFI of het Kinderformularium ernaast.</p>
+
+    <p class="disclaimer">
+      <strong>Hulpmiddel, geen voorschrift.</strong> De berekening is een rekenhulp voor de officina en vervangt het klinisch oordeel niet.
+      Controleer altijd leeftijd, nierfunctie, indicatie en de beschikbare formulering. Bij twijfel: contacteer de voorschrijver.
+    </p>
+  </div>
+</div>
+
+<section id="tool">
+  <div class="wrap">
+    <div class="panel">
+
+      <div class="weightbar">
+        <div>
+          <label class="fld" for="weight">Gewicht van het kind</label>
+          <div class="weightbox">
+            <input type="number" id="weight" min="0" max="100" step="0.1" value="" placeholder="0,0" inputmode="decimal">
+            <span class="unit">kg</span>
+          </div>
+        </div>
+        <input type="range" id="weightRange" min="0" max="60" step="0.5" value="0" aria-label="Gewicht schuifregelaar">
+        <button class="btn" id="reset" type="button">↺ Reset</button>
+      </div>
+
+      <div class="grid" id="cards"></div>
+
+      <noscript>
+        <div class="note stop" style="margin:16px">
+          ⚠ <strong>JavaScript staat uit — de tool kan niet rekenen.</strong><br>
+          Je bekijkt dit waarschijnlijk in de voorbeeldweergave van de Bestanden-app.
+          Open het bestand in Safari of Chrome, dan verschijnen de geneesmiddelen.
+        </div>
+      </noscript>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site">
+  <div class="wrap footgrid">
+    <div>
+      <div>© Thomas Vannieuwenhuyse &amp; Bo Delbecque — chec-KID versie 2.4 · update 30/07/2026</div>
+      <div class="footmeta"><span id="stat-drugs">–</span> · 5 categorieën</div>
+      <div class="footmeta">Doseringen: Kinderformularium · BCFI · BAPCOC. Formuleringen afgetoetst aan Belgische verpakkingen (o.a. antibioticagids.be, e-compendium.be).</div>
+    </div>
+    <button class="redbtn" id="redbtn" title="Niet op de rode knop klikken!" aria-label="Niet op de rode knop klikken">⏻</button>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ==================================================================
+   chec-KID v2.3
+
+   v2.0 legde alle doseringen naast de bron (Kinderformularium,
+   BCFI/BAPCOC). v2.1 draait twee ontwerpkeuzes terug op vraag van de
+   apotheker:
+   - de leeftijd wordt NIET geschat uit het gewicht — leeftijds-
+     gebonden middelen tonen ALTIJD alle leeftijdsdoseringen naast
+     elkaar, met de leeftijd erbij; de apotheker kiest de juiste rij;
+   - indicaties worden niet getoond; waar de bron meerdere schema's
+     heeft, staan de schema's onder elkaar zonder indicatietekst.
+   Gewichtsgrenzen die écht op gewicht staan (domperidon 35 kg,
+   omeprazol 10/20 kg, rupatadine 10/25 kg) blijven wél automatisch —
+   dat is geen gok, het gewicht is exact ingegeven.
+
+   concept:true = nog niet door de apotheker afgetekend. Op 29/07/2026
+   zijn clindamycine, omeprazol, noscapine, dimetindeen en de
+   toegevoegde formuleringen afgetekend; het mechanisme (badge +
+   waarschuwing) blijft in de code voor toekomstige toevoegingen.
+
+   Doseervormen:
+     perkg     — min/max mg/kg/dag over freq giften
+     perkgGift — min/max mg/kg per gift
+     vast      — min/max mg/dag over freq giften
+     banden    — echte gewichtsbanden (auto op kg)
+     rijen     — alle rijen altijd zichtbaar (leeftijd of schema)
+   Plafonds: caps.perKgDag, caps.dag, caps.gift
+================================================================== */
+const CATS = [
+  {key:'ab',    naam:'Antibiotica',   ic:'◆'},
+  {key:'pijn',  naam:'Pijn / koorts', ic:'◆'},
+  {key:'all',   naam:'Allergie',      ic:'◆'},
+  {key:'md',    naam:'Maag / darm',   ic:'◆'},
+  {key:'hoest', naam:'Hoest',         ic:'◆'}
+];
+
+const KF   = 'https://www.kinderformularium.nl/geneesmiddel/';
+const BCFI = 'https://www.bcfi.be/nl/chapters/';   // 11 = Infecties, 3 = Gastro-intestinaal
+
+const DRUGS = [
+  /* ── Antibiotica ─────────────────────────────────────────────── */
+  {cat:'ab', naam:'Amoxicilline', dosering:'twee schema’s', mode:'rijen',
+   rijen:[
+     {label:'80-90 mg/kg/dag in 3 giften', perKgDag:[80,90], freq:3, caps:{gift:1000}},
+     {label:'50 mg/kg/dag in 3 giften — acute tonsillopharyngitis', perKgDag:50, freq:3}
+   ],
+   bron:'BCFI · Amoxicilline', url:BCFI+'11?frag=9530',
+   formuleringen:[
+     {label:'Clamoxyl suspensie 125 mg/5 ml', mgPerMl:25},
+     {label:'Amoxicilline suspensie 250 mg/5 ml', mgPerMl:50},
+     {label:'Amoxicilline suspensie 500 mg/5 ml', mgPerMl:100}
+   ]},
+  {cat:'ab', naam:'Feneticilline', dosering:'per leeftijd', mode:'rijen',
+   rijen:[
+     {label:'onder 2 jaar', vastGift:125, freq:3},
+     {label:'2-10 jaar',    vastGift:250, freq:3},
+     {label:'vanaf 10 jaar', vastGift:500, freq:3}
+   ],
+   bron:'BCFI · Feneticilline', url:BCFI+'11?frag=8902470&trade_family=44727',
+   info:'Acute keelpijn: 3 giften per dag gedurende 7 dagen, in te nemen 1 uur vóór of 2 uur na de maaltijd.',
+   formuleringen:[{label:'Broxil suspensie 125 mg/5 ml (25 mg/ml)', mgPerMl:25}]},
+  {cat:'ab', naam:'Amoxicilline/clavulaanzuur', dosering:'twee schema’s', mode:'rijen',
+   rijen:[
+     {label:'40-60 mg/kg/dag in 3 giften', perKgDag:[40,60], freq:3, caps:{dag:1500}},
+     {label:'80-90 mg/kg/dag in 3 giften', perKgDag:[80,90], freq:3, caps:{dag:6000}}
+   ],
+   bron:'Kinderformularium · Amoxicilline/clavulaanzuur', url:'https://kinderformularium.nl/geneesmiddel/307/amoxicilline-clavulaanzuur',
+   formNoot:'Ml berekend op de amoxicilline-component.',
+   formuleringen:[
+     {label:'Augmentin suspensie 125/31,25 mg per 5 ml', mgPerMl:25},
+     {label:'Augmentin suspensie 250/62,5 mg per 5 ml', mgPerMl:50}
+   ]},
+  {cat:'ab', naam:'Azithromycine', dosering:'twee schema’s', mode:'rijen',
+   rijen:[
+     {label:'10 mg/kg/dag in 1 gift', perKgDag:10, freq:1},
+     {label:'dag 1: 10 mg/kg · dag 2-5: 5 mg/kg', perKgDag:10, freq:1, vervolg:{mgPerKg:5, tekst:'dag 2-5'}}
+   ],
+   bron:'BCFI · Azithromycine', url:BCFI+'11?frag=9837',
+   formuleringen:[{label:'Zitromax suspensie 200 mg/5 ml (40 mg/ml)', mgPerMl:40}]},
+  {cat:'ab', naam:'Flucloxacilline', dosering:'25-50 mg/kg/dag', mode:'perkg', min:25, max:50, freq:4,
+   bron:'BCFI · Flucloxacilline', url:BCFI+'11?frag=9498',
+   formuleringen:[{label:'Staphycid suspensie 250 mg/5 ml', mgPerMl:50}]},
+  {cat:'ab', naam:'Nitrofurantoïne', dosering:'5-7 mg/kg/dag', mode:'perkg', min:5, max:7, freq:4,
+   bron:'BCFI · BAPCOC-gids', url:BCFI+'11?frag=8000010',
+   info:'Magistrale TMF-formule: 30 mg/5 ml. Commercieel enkel capsules (Furadantine MC).',
+   formuleringen:[{label:'magistrale TMF-suspensie 30 mg/5 ml', mgPerMl:6}]},
+  {cat:'ab', naam:'Cefuroxime', dosering:'30-50 mg/kg/dag', mode:'perkg', min:30, max:50, freq:3,
+   bron:'BCFI · Cefuroxim (axetil)', url:BCFI+'11?frag=9688',
+   formuleringen:[{label:'Zinnat granulaat voor suspensie 250 mg/5 ml', mgPerMl:50}]},
+  {cat:'ab', naam:'Clarithromycine', dosering:'15 mg/kg/dag', mode:'perkg', min:15, max:15, freq:2,
+   bron:'BCFI · Clarithromycine', url:BCFI+'11?frag=9845',
+   formuleringen:[{label:'Biclar suspensie 250 mg/5 ml', mgPerMl:50}]},
+  {cat:'ab', naam:'Trimethoprim', dosering:'6 mg/kg/dag', mode:'perkg', min:6, max:6, freq:2,
+   bron:'BCFI · Sulfamethoxazol + trimethoprim', url:BCFI+'11?frag=10231'},
+  {cat:'ab', naam:'Clindamycine', dosering:'8-25 mg/kg/dag', mode:'perkg', min:8, max:25, freq:3,
+   caps:{dag:1800},
+   bron:'Kinderformularium · Clindamycine', url:KF+'312/clindamycine',
+   info:'8-25 mg/kg/dag in 3-4 doses, max. 1,8 g/dag. Hogere schema’s tot 30-40 mg/kg/dag (max. 2,4 g/dag) bestaan — zie bron. In België enkel capsules 300 mg — voor kinderen magistraal bereiden.'},
+
+  /* ── Pijn / koorts ───────────────────────────────────────────── */
+  {cat:'pijn', naam:'Ibuprofen oraal', dosering:'7-10 mg/kg per gift', mode:'perkgGift', min:7, max:10, freq:3,
+   caps:{perKgDag:30, dag:1600, gift:400},
+   minKg:6, ciTekst:'CONTRA-INDICATIE onder de 6 kg.',
+   bron:'Kinderformularium · Ibuprofen', url:KF+'18/ibuprofen',
+   info:'Zo nodig 3 tot 4 giften per dag. Max. 30 mg/kg/dag, niet hoger dan 1600 mg/dag en 400 mg per gift. De bron geeft geen dosering onder 3 maanden.',
+   formuleringen:[
+     {label:'Nurofen Kind 2% — 100 mg/5 ml (20 mg/ml)', mgPerMl:20},
+     {label:'Nurofen Kind 4% — 200 mg/5 ml (40 mg/ml), vanaf 20 kg', mgPerMl:40}
+   ]},
+  {cat:'pijn', naam:'Ibuprofen rectaal', dosering:'7-10 mg/kg per gift', mode:'perkgGift', min:7, max:10, freq:3,
+   caps:{perKgDag:30, dag:1600, gift:400},
+   minKg:6, ciTekst:'CONTRA-INDICATIE onder de 6 kg.',
+   bron:'Kinderformularium · Ibuprofen', url:KF+'18/ibuprofen',
+   info:'Zo nodig 3 tot 4 giften per dag. Max. 30 mg/kg/dag, niet hoger dan 1600 mg/dag.'},
+  {cat:'pijn', naam:'Paracetamol oraal', dosering:'10-15 mg/kg per gift', mode:'perkgGift', min:10, max:15, freq:4,
+   caps:{perKgDag:60, dag:4000},
+   bron:'Kinderformularium · Paracetamol', url:KF+'21/paracetamol',
+   info:'Zo nodig max. 4 giften per dag. Max. 60 mg/kg/dag en niet hoger dan 4 g/dag. Zo nodig kortdurend (2-3 dagen) tot 90 mg/kg/dag in 4 doses — zie bron.',
+   formuleringen:[
+     {label:'Dafalgan Pediatrie siroop 30 mg/ml', mgPerMl:30},
+     {label:'Perdolan Kinderen siroop 32 mg/ml (160 mg/5 ml)', mgPerMl:32}
+   ]},
+  {cat:'pijn', naam:'Paracetamol rectaal', dosering:'10-20 mg/kg per gift', mode:'perkgGift', min:10, max:20, freq:4,
+   caps:{perKgDag:60, dag:4000},
+   bron:'Kinderformularium · Paracetamol', url:KF+'21/paracetamol',
+   info:'Rectaal mag hoger per gift dan oraal (10-20 i.p.v. 10-15 mg/kg), maar het dagplafond blijft 60 mg/kg/dag. Zo nodig 3 tot 4 giften. Enkel vanaf 3 kg.'},
+
+  /* ── Allergie ────────────────────────────────────────────────── */
+  {cat:'all', naam:'Desloratadine', dosering:'vaste dagdosis per leeftijd', mode:'rijen',
+   rijen:[
+     {label:'6-11 maanden', vast:1,    freq:1},
+     {label:'1-6 jaar',     vast:1.25, freq:1},
+     {label:'6-12 jaar',    vast:2.5,  freq:1},
+     {label:'12-18 jaar',   vast:5,    freq:1}
+   ],
+   bron:'Kinderformularium · Desloratadine', url:KF+'257/desloratadine',
+   info:'De bron geeft geen dosering onder 6 maanden.',
+   formuleringen:[{label:'siroop 0,5 mg/ml', mgPerMl:0.5}]},
+  {cat:'all', naam:'Cetirizine', dosering:'per leeftijd', mode:'rijen',
+   rijen:[
+     {label:'1-2 jaar',   perKgDag:0.5, freq:2, caps:{dag:5}},
+     {label:'2-6 jaar',   vast:5,  freq:1},
+     {label:'6-12 jaar',  vast:10, freq:1},
+     {label:'12-18 jaar', vast:10, freq:1}
+   ],
+   bron:'Kinderformularium · Cetirizine', url:KF+'8/cetirizine',
+   info:'Geen dosering onder 1 jaar; onder 2 jaar off-label. Voorzichtig met de drank bij hogere doses (propyleenglycol).',
+   formuleringen:[
+     {label:'Zyrtec druppels 10 mg/ml', mgPerMl:10, druppelsPerMl:20},
+     {label:'siroop 1 mg/ml', mgPerMl:1}
+   ]},
+  {cat:'all', naam:'Rupatadine', dosering:'per gewicht en leeftijd', mode:'rijen',
+   rijen:[
+     {label:'2-12 jaar · 10-25 kg', vast:2.5, freq:1},
+     {label:'2-12 jaar · vanaf 25 kg', vast:5, freq:1},
+     {label:'12-18 jaar', vast:10, freq:1}
+   ],
+   bron:'Kinderformularium · Rupatadine', url:KF+'624/rupatadine',
+   info:'Niet onder 10 kg; enkel vanaf 2 jaar.',
+   formuleringen:[{label:'Rupatall oplossing 1 mg/ml', mgPerMl:1}]},
+  {cat:'all', naam:'Dimetindeenmaleaat (Fenistil)', dosering:'0,1 mg/kg/dag', mode:'perkg', min:0.1, max:0.1, freq:3,
+   bron:'Kinderformularium · Dimetindeen', url:KF+'144/dimetindeen',
+   info:'1 tot 12 jaar: 0,1 mg/kg/dag in 3 doses (≈ 2 druppels/kg/dag). Max. 3 × 25 druppels per dag. Onder 1 jaar enkel op medisch advies; niet bij zuigelingen jonger dan 1 maand.',
+   formuleringen:[{label:'Fenistil 0,1% druppels 1 mg/ml (20 druppels = 1 ml)', mgPerMl:1, druppelsPerMl:20}]},
+
+  /* ── Maag / darm ─────────────────────────────────────────────── */
+  {cat:'md', naam:'Domperidone', dosering:'0,25 mg/kg per gift', mode:'banden', freq:3,
+   banden:[
+     {tot:35, label:'onder 35 kg', perKgGift:0.25, freq:3, caps:{perKgDag:0.75}},
+     {tot:Infinity, label:'vanaf 35 kg', vastGift:10, freq:3, caps:{dag:30}}
+   ],
+   bron:'Kinderformularium · Domperidon', url:KF+'27/domperidon',
+   info:'Zo nodig max. 3 giften per dag. Geen suspensie meer op de Belgische markt — enkel specialiteit 10 mg, zo nodig magistraal te verwerken tot lagere doseringen.'},
+  {cat:'md', naam:'Metoclopramide', dosering:'0,3-0,5 mg/kg/dag', mode:'perkg', min:0.3, max:0.5, freq:3,
+   caps:{dag:30},
+   bron:'Kinderformularium · Metoclopramide', url:KF+'29/metoclopramide',
+   info:'Max. 30 mg/dag en enkel kortdurend: maximaal 5 dagen. De bron raadt oraal gebruik bij 1-18 jaar af en ontraadt het in de thuissituatie wegens extrapiramidale bijwerkingen.',
+   formNoot:'OPGELET: de bijgeleverde optrekspuit van Primperan staat in mg, niet in ml. Geef de dosis door in mg.',
+   formuleringen:[{label:'Primperan drank 5 mg/5 ml (1 mg/ml)', mgPerMl:1}]},
+  {cat:'md', naam:'Racecadotril', dosering:'4,5 mg/kg/dag', mode:'perkg', min:4.5, max:4.5, freq:3,
+   bron:'BCFI · Racecadotril', url:BCFI+'3?frag=18911',
+   formNoot:'Zakjes zijn niet deelbaar: kies het zakje waarvan de inhoud het dichtst bij de dosis per gift ligt.',
+   formuleringen:[
+     {label:'Tiorfix siroop 4 mg/ml', mgPerMl:4},
+     {label:'Tiorfix baby — zakje 10 mg', perZakje:10},
+     {label:'Tiorfix junior — zakje 30 mg', perZakje:30}
+   ]},
+  {cat:'md', naam:'Gelatinetannaat (Tasectan)', dosering:'per leeftijd, niet volgens gewicht', mode:'rijen',
+   rijen:[
+     {label:'jonger dan 3 jaar', tekst:'1 zakje om de 6 uur'},
+     {label:'3 tot 14 jaar',     tekst:'1 of 2 zakjes om de 6 uur'}
+   ],
+   bron:'SKP Tasectan', url:'https://www.tasectan.be/assets/pdfs/Tasectan-PIL-nl.pdf',
+   info:'1 zakje = 250 mg. De dosering staat los van het lichaamsgewicht.'},
+  {cat:'md', naam:'Loperamide', dosering:'per leeftijd', mode:'rijen',
+   rijen:[
+     {label:'onder 3 jaar', ci:'GECONTRA-INDICEERD: risico op centrale bijwerkingen en paralytische ileus.'},
+     {label:'3-8 jaar',  perKgGift:0.1, freq:3, caps:{perKgDag:0.3}},
+     {label:'8-18 jaar', vastGift:2, freqTekst:'titreren tot 1-2 stoelgangen/dag'}
+   ],
+   bron:'Kinderformularium · Loperamide-hydrochloride', url:KF+'49/loperamide-hydrochloride',
+   info:'Van 3 tot 8 jaar enkel op medisch voorschrift en onder toezicht. Stoppen zodra de stoelgang normaliseert of bij meer dan 12 uur zonder stoelgang.'},
+  {cat:'md', naam:'Butylscopolaminebromide', dosering:'30 mg/dag vanaf 6 jaar', mode:'vast', min:30, max:30, freq:3,
+   bron:null, url:null,
+   info:'Enkel vanaf 6 jaar. Geen bron in de tool — nog aan te vullen.'},
+  {cat:'md', naam:'Omeprazol', dosering:'per gewicht', mode:'banden', freq:1,
+   banden:[
+     {tot:10, label:'onder 10 kg — start 1 mg/kg/dag', perKgDag:[1,2.5], freq:1},
+     {tot:20, label:'10-20 kg', vast:10},
+     {tot:Infinity, label:'vanaf 20 kg', vast:20}
+   ],
+   bron:'Kinderformularium · Omeprazol', url:KF+'56/omeprazol',
+   info:'Onder 10 kg: starten met 1 mg/kg/dag en zo nodig optitreren tot max. 2,5 mg/kg/dag, in 1 of 2 dosissen. Vanaf 10 kg zo nodig verhogen tot 20 resp. 40 mg/dag. MUPS niet pletten — laten uiteenvallen in water.',
+   formuleringen:[{label:'magistrale suspensie 2 mg/ml', mgPerMl:2}]},
+
+  /* ── Hoest ───────────────────────────────────────────────────── */
+  {cat:'hoest', naam:'Dextromethorfan', dosering:'per leeftijd, per gift', mode:'rijen',
+   rijen:[
+     {label:'onder 2 jaar', ci:'GECONTRA-INDICEERD onder 2 jaar.'},
+     {label:'2-6 jaar',   vastGift:[7.5,10], freqTekst:'zo nodig 2-3×/dag', maxDag:30},
+     {label:'6-12 jaar',  vastGift:[7.5,15], freqTekst:'zo nodig tot 6×/dag', maxDag:60},
+     {label:'12-18 jaar', vastGift:[10,30],  freqTekst:'zo nodig tot 6×/dag', maxDag:120}
+   ],
+   bron:'Kinderformularium · Dextromethorfan', url:KF+'163/dextromethorfan',
+   info:'Minstens 4 uur tussen twee giften.'},
+  {cat:'hoest', naam:'Noscapine', dosering:'per leeftijd, per gift', mode:'rijen',
+   rijen:[
+     {label:'onder 6 maanden', ci:'De bron geeft geen dosering onder 6 maanden.'},
+     {label:'6 maanden-3 jaar', perKgGift:[0.5,1], freqTekst:'zo nodig 1-6×/dag', maxDag:36},
+     {label:'3-6 jaar',   vastGift:7.5, freqTekst:'zo nodig 2-4×/dag'},
+     {label:'6-12 jaar',  vastGift:15,  freqTekst:'zo nodig 2-4×/dag'},
+     {label:'12-18 jaar', vastGift:[15,30], freqTekst:'zo nodig 3-4×/dag'}
+   ],
+   bron:'Kinderformularium · Noscapine', url:KF+'166/noscapine'}
+];
+
+/* Historiek en to-do worden niet meer op de pagina getoond, maar
+   blijven hier bewaard als release-logboek. */
+const CHANGELOG = [
+  ['26/03/2025','Automatisch terug naar leeg formulier springen bij geen users'],
+  ['26/03/2025','Resetknop'],
+  ['09/04/2025','Kader extra info toegevoegd voor paracetamol'],
+  ['09/04/2025','Ibuprofen onder 6 kg gecontra-indiceerd'],
+  ['09/04/2025','Azithromycine: alternatief doseerschema bij extra info'],
+  ['10/04/2025','Bug bij reset aangepakt waardoor ibuprofen versprong naar dosis “1”'],
+  ['17/04/2025','Paracetamol rectaal laadde niet op — fixed'],
+  ['17/04/2025','Azithromycine: aantal ml siroop tonen (één formulering in België)'],
+  ['06/05/2025','Fout bij min/max dosering paracetamol en ibuprofen'],
+  ['13/03/2026','Extra info toegevoegd bij nitrofurantoïne-suspensie'],
+  ['29/07/2026','Formuleringkiezer met ml-berekening voor alle siropen en suspensies'],
+  ['29/07/2026','Clindamycine, omeprazol, dimetindeen en noscapine toegevoegd'],
+  ['29/07/2026','Consultatieteller over alle bezoekers via een Netlify-function'],
+  ['29/07/2026','Hernoemd naar chec-KID'],
+  ['29/07/2026','v2.0 — alle doseringen naast de bron gelegd; plafonds ingebouwd; BCFI-links rechtgezet'],
+  ['29/07/2026','v2.1 — leeftijd wordt niet meer geschat uit het gewicht'],
+  ['29/07/2026','v2.1 — leeftijdsgebonden middelen tonen altijd alle leeftijdsdoseringen naast elkaar'],
+  ['29/07/2026','v2.1 — indicaties uit de weergave gehaald; meerdere schema’s staan als rijen onder elkaar'],
+  ['30/07/2026','v2.2 — concept-status afgetekend door de apotheker: clindamycine, omeprazol, noscapine, dimetindeen en de toegevoegde formuleringen zijn nu volwaardig'],
+  ['30/07/2026','v2.2 — flucloxacilline: Staphycid siroop 250 mg/5 ml toegevoegd (correctie apotheker — de UZ Leuven-gids vermeldde enkel capsules)'],
+  ['30/07/2026','v2.3 — omeprazol onder 10 kg: start 1 mg/kg/dag, optitreren tot max. 2,5 mg/kg/dag in 1-2 dosissen (aftekening apotheker) i.p.v. doorverwijzing'],
+  ['30/07/2026','v2.3 — omeprazol: magistrale suspensie 2 mg/ml toegevoegd aan de ml-lijst'],
+  ['30/07/2026','v2.3 — domperidon: suspensie geschrapt, bestaat niet meer in België (enkel specialiteit 10 mg)'],
+  ['30/07/2026','v2.3 — metoclopramide: Primperan drank 5 mg/5 ml toegevoegd, met waarschuwing dat de optrekspuit in mg staat'],
+  ['30/07/2026','v2.3 — live-strookje met de consultatieteller in de topbalk, i.p.v. de link “Berekenen”'],
+  ['30/07/2026','v2.3 — racecadotril: Tiorfix siroop 4 mg/ml en de zakjes baby 10 mg / junior 30 mg toegevoegd; zakjes rekenen in zakjes i.p.v. ml'],
+  ['30/07/2026','v2.3 — amoxicilline 50 mg/kg/dag gelabeld als acute tonsillopharyngitis'],
+  ['30/07/2026','v2.3 — feneticilline toegevoegd (leeftijdsrijen uit het BCFI) met Broxil suspensie 125 mg/5 ml'],
+  ['30/07/2026','v2.3 — antibiotica: “siroop” overal vervangen door “suspensie”'],
+  ['30/07/2026','v2.3 — rupatadine: specialiteitsnaam Rupatall oplossing toegevoegd'],
+  ['30/07/2026','v2.3 — gelatinetannaat (Tasectan): leeftijdsrijen in zakjes i.p.v. mg/kg, met link naar de SKP'],
+  ['30/07/2026','v2.4 — klikbaar gebruiksoverzicht achter het live-strookje: dagtotalen, 7-dagenoverzicht, unieke toestellen en meest opgezochte middelen'],
+  ['30/07/2026','v2.4 — anoniem toestel-id (willekeurige uuid in localStorage, geen IP of persoonsgegevens) om toestellen te kunnen tellen']
+];
+
+const TODO = [
+  'Bron toevoegen voor gelatinetannaat en butylscopolamine',
+  'BCFI-fragmenten van flucloxacilline, nitrofurantoïne, cefuroxime, clarithromycine en trimethoprim nog individueel naast de tool leggen'
+];
+
+/* ================================================================== */
+const $ = s => document.querySelector(s);
+const nf = n => {
+  if (n === null || n === undefined || !isFinite(n)) return '–';
+  const r = Math.round(n * 100) / 100;
+  return (Number.isInteger(r) ? String(r) : String(r).replace(/(\.\d)0$/, '$1')).replace('.', ',');
+};
+const range = (a, b) => (b === null || b === undefined || a === b) ? nf(a) : nf(a) + ' – ' + nf(b);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const paar = v => Array.isArray(v) ? v : [v, v];
+
+/* ── toestand: één sessie ──────────────────────────────────────── */
+const leegSessie = () => ({kg:'', keuzes:{}, forms:{}});
+let STATE = {sessie: leegSessie()};
+
+try {
+  const bewaard = JSON.parse(localStorage.getItem('kid-state') || 'null');
+  if (bewaard) {
+    const s = bewaard.sessie || (Array.isArray(bewaard.posts) ? bewaard.posts[0] : null);
+    if (s) STATE.sessie = {kg:s.kg || '', keuzes:s.keuzes || {}, forms:s.forms || {}};
+  }
+} catch (e) { /* corrupte opslag: we starten gewoon leeg */ }
+
+const bewaar = () => { try { localStorage.setItem('kid-state', JSON.stringify(STATE)); } catch (e) {} };
+const huidig = () => STATE.sessie;
+const formsVan = d => d.formuleringen || [];
+
+/* ── kaarten opbouwen ──────────────────────────────────────────── */
+const cardsEl = $('#cards');
+CATS.forEach(cat => {
+  const card = document.createElement('article');
+  card.className = 'card';
+  card.innerHTML = `
+    <header><span class="ic">${cat.ic}</span><h3>${cat.naam}</h3></header>
+    <div class="body">
+      <select data-cat="${cat.key}" aria-label="Geneesmiddel ${cat.naam}"></select>
+      <div class="formrow" data-formrow="${cat.key}">
+        <label class="fld">Formulering</label>
+        <select data-form="${cat.key}" aria-label="Formulering ${cat.naam}"></select>
+      </div>
+      <div class="result" data-res="${cat.key}"></div>
+      <p class="empty" data-empty="${cat.key}">Nog geen geneesmiddel gekozen.</p>
+    </div>`;
+  cardsEl.appendChild(card);
+});
+
+function vulDropdowns() {
+  CATS.forEach(cat => {
+    const sel = document.querySelector(`select[data-cat="${cat.key}"]`);
+    const lijst = DRUGS.filter(d => d.cat === cat.key);
+    const gekozen = huidig().keuzes[cat.key] || '';
+    sel.innerHTML = '<option value="">Selecteer geneesmiddel…</option>' +
+      lijst.map(d => `<option value="${esc(d.naam)}">${esc(d.naam)}${d.concept ? ' — concept' : ''}</option>`).join('');
+    sel.value = lijst.some(d => d.naam === gekozen) ? gekozen : '';
+    if (sel.value !== gekozen) delete huidig().keuzes[cat.key];
+  });
+}
+
+function vulFormuleringen() {
+  CATS.forEach(cat => {
+    const row = document.querySelector(`[data-formrow="${cat.key}"]`);
+    const sel = document.querySelector(`select[data-form="${cat.key}"]`);
+    const d = DRUGS.find(x => x.naam === huidig().keuzes[cat.key]);
+    const forms = d ? formsVan(d) : [];
+    if (!d || !forms.length) { row.classList.remove('on'); sel.innerHTML = ''; return; }
+    row.classList.add('on');
+    sel.innerHTML = forms.map((f, i) =>
+      `<option value="${i}">${esc(f.label)}${f.concept ? ' — concept' : ''}</option>`).join('');
+    const idx = huidig().forms[d.naam];
+    sel.value = (idx !== undefined && idx < forms.length) ? String(idx) : '0';
+    huidig().forms[d.naam] = Number(sel.value);
+  });
+}
+
+/* ── berekening ──────────────────────────────────────────────────
+   doseerUit rekent één specificatie uit; pasCapsToe legt plafonds op
+   ná de rekensom en meldt dat, zodat begrenzen zichtbaar blijft.    */
+function doseerUit(spec, kg) {
+  const f = spec.freq;
+  let dagLo, dagHi, giftLo, giftHi;
+
+  if (spec.perKgDag !== undefined) {
+    if (!(kg > 0)) return null;
+    const [a, b] = paar(spec.perKgDag);
+    dagLo = kg * a; dagHi = kg * b;
+  } else if (spec.perKgGift !== undefined) {
+    if (!(kg > 0)) return null;
+    const [a, b] = paar(spec.perKgGift);
+    giftLo = kg * a; giftHi = kg * b;
+  } else if (spec.vast !== undefined) {
+    const [a, b] = paar(spec.vast);
+    dagLo = a; dagHi = b;
+  } else if (spec.vastGift !== undefined) {
+    const [a, b] = paar(spec.vastGift);
+    giftLo = a; giftHi = b;
+  }
+
+  if (dagLo !== undefined && giftLo === undefined && f) { giftLo = dagLo / f; giftHi = dagHi / f; }
+  if (giftLo !== undefined && dagLo === undefined && f) { dagLo = giftLo * f; dagHi = giftHi * f; }
+  return {dagLo, dagHi, giftLo, giftHi, freq: f};
+}
+
+function pasCapsToe(r, caps, kg) {
+  const notes = [];
+  if (!caps || !r) return notes;
+
+  const dagPlafonds = [];
+  if (caps.perKgDag && kg > 0) dagPlafonds.push([kg * caps.perKgDag, `max. ${nf(caps.perKgDag)} mg/kg/dag`]);
+  if (caps.dag) dagPlafonds.push([caps.dag, `max. ${nf(caps.dag)} mg/dag`]);
+
+  // epsilon tegen drijvende-komma-ruis op exact de grens (bv. 8 kg × 0,3)
+  dagPlafonds.forEach(([plafond, tekst]) => {
+    if (r.dagHi !== undefined && r.dagHi > plafond + 1e-9) {
+      r.dagHi = plafond;
+      if (r.dagLo > plafond) r.dagLo = plafond;
+      if (r.freq) { r.giftHi = r.dagHi / r.freq; if (r.giftLo > r.giftHi) r.giftLo = r.giftHi; }
+      notes.push(`Begrensd op ${tekst}.`);
+    }
+  });
+
+  if (caps.gift && r.giftHi !== undefined && r.giftHi > caps.gift + 1e-9) {
+    r.giftHi = caps.gift;
+    if (r.giftLo > caps.gift) r.giftLo = caps.gift;
+    if (r.freq) { r.dagHi = r.giftHi * r.freq; if (r.dagLo > r.dagHi) r.dagLo = r.dagHi; }
+    notes.push(`Begrensd op max. ${nf(caps.gift)} mg per gift.`);
+  }
+  return notes;
+}
+
+function bereken(d, kg) {
+  const uit = {notes: [], capNotes: [], stop: null};
+
+  if (d.ciTekst && kg > 0 && kg < d.minKg) { uit.stop = d.ciTekst; return uit; }
+
+  if (d.mode === 'rijen') {
+    uit.rijen = d.rijen.map(rij => {
+      if (rij.ci) return {label: rij.label, ci: rij.ci};
+      if (rij.tekst) return {label: rij.label, tekst: rij.tekst};
+      const r = doseerUit(rij, kg);
+      if (!r) return {label: rij.label, wacht: true, spec: rij};
+      const capNotes = pasCapsToe(r, rij.caps, kg);
+      return {label: rij.label, r, capNotes, maxDag: rij.maxDag, freqTekst: rij.freqTekst,
+              vervolg: rij.vervolg && kg > 0 ? {mg: kg * rij.vervolg.mgPerKg, tekst: rij.vervolg.tekst} : null};
+    });
+    return uit;
+  }
+
+  if (!(kg > 0)) { uit.stop = 'Vul eerst een gewicht in.'; return uit; }
+
+  let spec, caps = d.caps;
+  if (d.mode === 'banden') {
+    const band = d.banden.find(b => kg < b.tot);
+    if (!band) { uit.stop = 'Geen dosering beschikbaar voor dit gewicht.'; return uit; }
+    uit.band = band.label;
+    if (band.ci) { uit.stop = band.ci; return uit; }
+    spec = band; caps = band.caps;
+  } else if (d.mode === 'perkg') {
+    spec = {perKgDag: [d.min, d.max], freq: d.freq};
+  } else if (d.mode === 'perkgGift') {
+    spec = {perKgGift: [d.min, d.max], freq: d.freq};
+  } else { // vast
+    spec = {vast: [d.min, d.max], freq: d.freq};
+  }
+
+  const r = doseerUit(spec, kg);
+  uit.capNotes = pasCapsToe(r, caps, kg);
+  Object.assign(uit, r);
+  return uit;
+}
+
+/* ── weergave ──────────────────────────────────────────────────── */
+/* Zet de dosis per gift om naar de eenheid van de gekozen formulering:
+   ml voor drank, druppels erbij waar die tellen, zakjes voor sachets. */
+function eenheidTekst(f, r) {
+  const hi = (r.giftHi === null || r.giftHi === undefined) ? null : r.giftHi;
+  if (f.perZakje) {
+    return `${range(r.giftLo / f.perZakje, hi === null ? null : hi / f.perZakje)} zakje per gift`;
+  }
+  const mlLo = r.giftLo / f.mgPerMl;
+  const mlHi = hi === null ? null : hi / f.mgPerMl;
+  let t = `${range(mlLo, mlHi)} ml per gift`;
+  if (f.druppelsPerMl) {
+    t += ` (≈ ${range(Math.round(mlLo * f.druppelsPerMl),
+      mlHi === null ? null : Math.round(mlHi * f.druppelsPerMl))} dr.)`;
+  }
+  return t;
+}
+
+function rijHtml(rij, f) {
+  if (rij.ci) {
+    return `<div class="rij ci"><div class="lbl">${esc(rij.label)}</div><div class="val">⚠ ${esc(rij.ci)}</div></div>`;
+  }
+  if (rij.tekst) {
+    return `<div class="rij"><div class="lbl">${esc(rij.label)}</div><div class="val">${esc(rij.tekst)}</div></div>`;
+  }
+  if (rij.wacht) {
+    const s = rij.spec;
+    const basis = s.perKgDag !== undefined ? range(...paar(s.perKgDag)) + ' mg/kg/dag'
+                : s.perKgGift !== undefined ? range(...paar(s.perKgGift)) + ' mg/kg per gift' : '';
+    return `<div class="rij"><div class="lbl">${esc(rij.label)}</div>
+      <div class="val">${basis}</div><div class="sub">vul het gewicht in voor de mg</div></div>`;
+  }
+  const r = rij.r;
+  const subs = [];
+  if (r.freq && r.giftLo !== undefined && r.dagLo !== undefined) subs.push(`${range(r.giftLo, r.giftHi)} mg per gift · ${r.freq}×/dag`);
+  if (rij.freqTekst) subs.push(rij.freqTekst);
+  if (rij.maxDag) subs.push(`max. ${nf(rij.maxDag)} mg/dag`);
+  if (rij.vervolg) subs.push(`daarna ${nf(rij.vervolg.mg)} mg/dag (${rij.vervolg.tekst})`);
+  if (f && r.giftLo !== undefined) subs.push(`<span class="ml">${eenheidTekst(f, r)}</span>`);
+  rij.capNotes.forEach(n => subs.push(esc(n)));
+
+  const hoofd = r.dagLo !== undefined ? range(r.dagLo, r.dagHi) + ' mg/dag'
+                                      : range(r.giftLo, r.giftHi) + ' mg per gift';
+  return `<div class="rij"><div class="lbl">${esc(rij.label)}</div>
+    <div class="val">${hoofd}</div>
+    ${subs.length ? `<div class="sub">${subs.join(' · ')}</div>` : ''}</div>`;
+}
+
+function render() {
+  const post = huidig();
+  const kg = parseFloat(String(post.kg).replace(',', '.'));
+  const gewicht = isFinite(kg) ? kg : 0;
+
+  CATS.forEach(cat => {
+    const res = document.querySelector(`[data-res="${cat.key}"]`);
+    const empty = document.querySelector(`[data-empty="${cat.key}"]`);
+    const d = DRUGS.find(x => x.naam === post.keuzes[cat.key]);
+
+    if (!d) { res.className = 'result'; res.innerHTML = ''; empty.style.display = ''; return; }
+    empty.style.display = 'none';
+    res.className = 'result on';
+
+    const r = bereken(d, gewicht);
+    let html = '';
+
+    if (d.concept) {
+      html += `<div class="note info"><span class="badge">concept</span> Nog niet afgetekend — controleer de dosering vóór gebruik aan de balie.</div>`;
+    }
+
+    const forms = formsVan(d);
+    const f = forms[post.forms[d.naam] || 0];
+
+    if (r.stop) {
+      html += `<div class="note stop">⚠ ${esc(r.stop)}</div>`;
+    } else if (r.rijen) {
+      html += `<div class="rijen">${r.rijen.map(rij => rijHtml(rij, f)).join('')}</div>`;
+      if (d.formNoot && f) html += `<div class="note cap">${esc(d.formNoot)}</div>`;
+    } else {
+      html += `<div class="dose${d.concept ? ' concept' : ''}">
+        <div class="k">Dosering per dag</div>
+        <div class="v">${range(r.dagLo, r.dagHi)} mg</div>
+        ${r.band ? `<div class="sub" style="font-family:var(--mono);font-size:11px;color:var(--accent);margin-top:4px">${esc(r.band)}</div>` : ''}</div>`;
+
+      if (r.freq && r.giftLo !== undefined) {
+        html += `<div class="split">
+          <div class="mini"><div class="k">Giften/dag</div><div class="v">${r.freq}×</div></div>
+          <div class="mini"><div class="k">Per gift</div><div class="v">${range(r.giftLo, r.giftHi)} mg</div></div>
+        </div>`;
+      }
+
+      if (f && r.giftLo !== undefined) {
+        html += `<div class="syrup"><div class="k">${esc(f.label)}${f.concept ? ' <span class="badge">concept</span>' : ''}</div>
+          <div class="v">${eenheidTekst(f, r)}</div>
+          ${d.formNoot ? `<div class="k" style="margin-top:4px;text-transform:none;letter-spacing:0">${esc(d.formNoot)}</div>` : ''}</div>`;
+      }
+
+      r.capNotes.forEach(n => html += `<div class="note cap">⌐ ${esc(n)}</div>`);
+    }
+
+    if (d.info) html += `<div class="note info">ℹ ${esc(d.info)}</div>`;
+
+    html += `<div class="srcline">${d.dosering ? esc(d.dosering) + ' · ' : ''}${
+      d.url ? `<a href="${d.url}" target="_blank" rel="noopener">${esc(d.bron)} ↗</a>` : esc(d.bron || 'geen bron')}</div>`;
+    res.innerHTML = html;
+  });
+}
+
+/* ── opbouw / herstel ──────────────────────────────────────────── */
+function toonSessie() {
+  const s = huidig();
+  $('#weight').value = s.kg;
+  $('#weightRange').value = Math.min(60, parseFloat(String(s.kg).replace(',', '.')) || 0);
+  vulDropdowns();
+  vulFormuleringen();
+  render();
+  bewaar();
+}
+
+const nConcept = DRUGS.filter(d => d.concept).length;
+$('#stat-drugs').textContent = DRUGS.length + ' geneesmiddelen' +
+  (nConcept ? `, waarvan ${nConcept} concept` : '');
+
+/* ── events ────────────────────────────────────────────────────── */
+const w = $('#weight'), wr = $('#weightRange');
+w.addEventListener('input', () => {
+  huidig().kg = w.value;
+  wr.value = Math.min(60, parseFloat(w.value) || 0);
+  render(); bewaar();
+});
+wr.addEventListener('input', () => {
+  w.value = wr.value; huidig().kg = wr.value;
+  render(); bewaar();
+});
+
+document.addEventListener('change', e => {
+  if (e.target.matches('select[data-cat]')) {
+    const cat = e.target.dataset.cat;
+    if (e.target.value) { huidig().keuzes[cat] = e.target.value; }
+    else delete huidig().keuzes[cat];
+    vulFormuleringen(); render(); bewaar();
+  }
+  if (e.target.matches('select[data-form]')) {
+    const d = DRUGS.find(x => x.naam === huidig().keuzes[e.target.dataset.form]);
+    if (d) { huidig().forms[d.naam] = Number(e.target.value); render(); bewaar(); }
+  }
+});
+
+$('#reset').addEventListener('click', () => {
+  STATE.sessie = leegSessie();
+  toonSessie();
+  w.focus();
+});
+
+/* ── rode knop ─────────────────────────────────────────────────── */
+const grappen = [
+  'We hadden het nog zó gezegd.',
+  'Er is nu één zetpil minder in de wereld. Bedankt.',
+  'Ongeveer iedereen deed dit al vóór jou.',
+  'Systeem herstart… grapje. Vul gewoon een gewicht in.',
+  'Deze knop doet exact niets. Zoals de meeste hoestsiropen.'
+];
+let klik = 0;
+$('#redbtn').addEventListener('click', () => {
+  const t = $('#toast');
+  t.textContent = grappen[klik++ % grappen.length];
+  t.classList.add('on');
+  clearTimeout(t._t);
+  t._t = setTimeout(() => t.classList.remove('on'), 2600);
+});
+
+toonSessie();
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOMA PHARMA SG-1</title>
+<style>
+  :root { --blauw:#7fb3f5; --blauw-r:#4f8fe0; --grijs:#d4d4d4; --grijs-r:#a9a9a9; --tekst:#1f2933; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--tekst); background:#f6f7f9; }
+  .pagina { max-width: 1000px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 34px; margin: 0 0 24px; }
+  .melding { display:none; background:#fff4d6; border:1px solid #e8c766; border-radius:8px; padding:10px 14px; margin-bottom:20px; }
+  .melding a { color:#7a4d00; font-weight:600; }
+  .raster { display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:18px; }
+  a.kaart { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:140px; text-decoration:none; color:inherit; border-radius:12px; border:2px solid var(--blauw-r); background:var(--blauw); padding:18px 12px; text-align:center; transition: transform .1s, box-shadow .1s; }
+  a.kaart:hover, a.kaart:focus-visible { transform: translateY(-2px); box-shadow:0 6px 16px rgba(0,0,0,.18); outline:none; }
+  .logo { font-size:40px; line-height:1; }
+  .naam { font-size:18px; font-weight:600; }
+  a.kaart.grijs { background:var(--grijs); border-color:var(--grijs-r); min-height:0; flex-direction:row; gap:10px; padding:10px 14px; }
+  a.kaart.grijs .logo { font-size:22px; }
+  a.kaart.grijs .naam { font-size:15px; }
+  .onder { margin-top:34px; display:flex; }
+  .onder a { width:210px; }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <h1>LOMA PHARMA SG-1</h1>
+  <div class="melding" id="melding">Je bent hier nog niet aangemeld. <a href="index.html">Meld je eerst aan</a>, kom daarna terug naar deze pagina.</div>
+  <div class="raster">
+    <a class="kaart" href="index.html"><span class="logo">⚗️</span><span class="naam">Magistraal</span></a>
+    <a class="kaart" href="bestellingen.html"><span class="logo">📦</span><span class="naam">Speciale bestellingen</span></a>
+    <a class="kaart" href="contact-arts.html"><span class="logo">📞</span><span class="naam">Contact arts</span></a>
+    <a class="kaart" href="huisbereidingen.html"><span class="logo">🧴</span><span class="naam">Huisbereidingen</span></a>
+    <a class="kaart" href="bandagisterie.html"><span class="logo">🩹</span><span class="naam">Bandagisterie</span></a>
+    <a class="kaart" href="mutualiteiten.html"><span class="logo">🏥</span><span class="naam">Mutualiteiten</span></a>
+    <a class="kaart" href="titularis.html"><span class="logo">🔑</span><span class="naam">Titularis</span></a>
+    <a class="kaart" href="attesten-uitlezen.html"><span class="logo">📄</span><span class="naam">Attesten uitlezen</span></a>
+    <a class="kaart" href="chec-kid.html"><span class="logo">👶</span><span class="naam">chec-KID</span></a>
+  </div>
+  <div class="onder">
+    <a class="kaart grijs" href="beveiliging.html"><span class="logo">🔒</span><span class="naam">Beveiliging</span></a>
+  </div>
+</div>
+<script>
+  var token = null;
+  try { token = localStorage.getItem("magistraal-token"); } catch (e) {}
+  if (!token) document.getElementById("melding").style.display = "block";
+</script>
+</body>
+</html>
